@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Credentials — NEVER commit OAuth secrets or tokens
+credentials/*.json
+credentials/*.pkl
+credentials/gsc_token*
+!credentials/.gitignore
+!credentials/.gitkeep
+
+# Audit outputs — large, contain client data
+outputs/*.json
+outputs/reports/*.pdf
+outputs/*.md
+outputs/*.log
+!outputs/.gitkeep
+!outputs/reports/.gitkeep
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log
+uvicorn.log
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Playwright
+/ms-playwright/
+
+# Local Claude settings
+.claude/
+skills/

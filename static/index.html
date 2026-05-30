@@ -1,0 +1,1728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEO Audit Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --navy:         #0f172a;
+      --navy-mid:     #1e293b;
+      --navy-light:   #334155;
+      --navy-border:  rgba(255,255,255,.08);
+      --accent:       #3b82f6;
+      --accent-dark:  #2563eb;
+      --accent-tint:  rgba(59,130,246,.08);
+      --accent-tint2: rgba(59,130,246,.14);
+      --white:        #ffffff;
+      --page-bg:      #f8fafc;
+      --surface:      #f1f5f9;
+      --border:       #e2e8f0;
+      --border-light: #f1f5f9;
+      --text:         #0f172a;
+      --text-2:       #475569;
+      --text-3:       #94a3b8;
+      --green:        #16a34a;
+      --green-bg:     #dcfce7;
+      --amber:        #d97706;
+      --amber-bg:     #fef3c7;
+      --blue:         #2563eb;
+      --blue-bg:      #dbeafe;
+      --red:          #dc2626;
+      --red-bg:       #fee2e2;
+      --radius:       14px;
+      --radius-sm:    8px;
+      --radius-xs:    6px;
+      --shadow-sm:    0 1px 2px rgba(0,0,0,.05);
+      --shadow:       0 1px 3px rgba(0,0,0,.07), 0 4px 16px rgba(0,0,0,.06);
+      --shadow-md:    0 4px 6px rgba(0,0,0,.07), 0 10px 30px rgba(0,0,0,.08);
+      --shadow-lg:    0 8px 16px rgba(0,0,0,.08), 0 24px 48px rgba(0,0,0,.1);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--page-bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Utilities ─────────────────────────────────────────────── */
+    .hidden { display: none !important; }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    .header {
+      background: var(--navy);
+      padding: 0 32px;
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      border-bottom: 1px solid var(--navy-border);
+      box-shadow: 0 2px 20px rgba(0,0,0,.35);
+    }
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 66px;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .header-logo {
+      width: 38px;
+      height: 38px;
+      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 2px 8px rgba(59,130,246,.4);
+    }
+    .header-logo svg {
+      width: 20px; height: 20px;
+      fill: none; stroke: #fff;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .header-brand-text { display: flex; flex-direction: column; gap: 1px; }
+    .header-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -.3px;
+      line-height: 1.2;
+    }
+    .header-tagline {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: rgba(255,255,255,.42);
+      letter-spacing: .1px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .header-stat {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: rgba(255,255,255,.4);
+    }
+    .header-stat-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%,100% { opacity: 1; }
+      50% { opacity: .5; }
+    }
+
+    /* ── Main wrapper ───────────────────────────────────────────── */
+    .main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 40px 32px 80px;
+    }
+
+    /* ── Section label ──────────────────────────────────────────── */
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .8px;
+      text-transform: uppercase;
+      color: var(--text-3);
+      margin-bottom: 10px;
+    }
+
+    /* ── URL input row ──────────────────────────────────────────── */
+    .url-section { margin-bottom: 32px; }
+
+    .url-row {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+    .url-input-wrap {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .url-input-icon {
+      position: absolute;
+      left: 18px;
+      color: var(--text-3);
+      display: flex;
+      align-items: center;
+      pointer-events: none;
+    }
+    .url-input-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .url-input {
+      width: 100%;
+      height: 56px;
+      padding: 0 20px 0 50px;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 400;
+      color: var(--text);
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      outline: none;
+      transition: border-color .18s, box-shadow .18s;
+      box-shadow: var(--shadow-sm);
+    }
+    .url-input::placeholder { color: var(--text-3); }
+    .url-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(59,130,246,.12);
+    }
+
+    /* ── Run button ─────────────────────────────────────────────── */
+    .run-btn {
+      height: 56px;
+      padding: 0 32px;
+      background: var(--navy);
+      color: #fff;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+      transition: background .18s, transform .12s, box-shadow .18s;
+      box-shadow: 0 2px 8px rgba(15,23,42,.25);
+      letter-spacing: -.1px;
+    }
+    .run-btn:hover:not(:disabled) {
+      background: #1e293b;
+      box-shadow: 0 4px 16px rgba(15,23,42,.35);
+      transform: translateY(-1px);
+    }
+    .run-btn:active:not(:disabled) { transform: translateY(0); }
+    .run-btn:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    .run-btn-icon { display: flex; align-items: center; }
+    .run-btn-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Tier selector ──────────────────────────────────────────── */
+    .tier-section { margin-bottom: 32px; }
+
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 768px) {
+      .tier-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 480px) {
+      .tier-grid { grid-template-columns: 1fr; }
+    }
+
+    .tier-card {
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px 16px;
+      cursor: pointer;
+      transition: border-color .18s, box-shadow .18s, background .18s, transform .12s;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+      user-select: none;
+    }
+    .tier-card:hover {
+      border-color: #cbd5e1;
+      box-shadow: var(--shadow);
+      transform: translateY(-1px);
+    }
+    .tier-card.selected {
+      border-color: var(--navy);
+      background: rgba(15,23,42,.03);
+      box-shadow: 0 0 0 1px var(--navy), var(--shadow-md);
+    }
+
+    .tier-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .tier-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -.2px;
+    }
+    .tier-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: .7px;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge-lead    { background: #fef3c7; color: #92400e; }
+    .badge-full    { background: #dbeafe; color: #1d4ed8; }
+    .badge-custom  { background: #f3e8ff; color: #6b21a8; }
+    .badge-ai      { background: #d1fae5; color: #065f46; }
+    .badge-premium { background: #fdf4ff; color: #7c3aed; border: 1px solid #e9d5ff; }
+
+    .tier-desc {
+      font-size: 11.5px;
+      color: var(--text-2);
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+
+    .tier-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .tier-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+    }
+    .tier-meta-key {
+      color: var(--text-3);
+      font-weight: 400;
+    }
+    .tier-meta-val {
+      color: var(--text);
+      font-weight: 500;
+    }
+    .tier-meta-val.check { color: var(--green); }
+    .tier-meta-val.dash  { color: var(--text-3); }
+    .tier-meta-row.ai-row {
+      background: linear-gradient(90deg, #f0fdf4 0%, #ecfdf5 100%);
+      border: 1px solid #bbf7d0;
+      border-radius: 6px;
+      padding: 4px 8px;
+      margin: 2px -4px;
+    }
+    .tier-meta-row.ai-row .tier-meta-key { color: #065f46; font-weight: 600; }
+    .tier-meta-row.ai-row .tier-meta-val { color: #047857; font-weight: 700; }
+
+    .tier-time {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-dark);
+      background: rgba(37,99,235,.07);
+      padding: 3px 8px;
+      border-radius: 20px;
+      margin-top: 10px;
+    }
+    .tier-time svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+
+    .tier-selected-check {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 20px; height: 20px;
+      background: var(--navy);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(.6);
+      transition: opacity .18s, transform .18s;
+    }
+    .tier-selected-check svg { width: 11px; height: 11px; fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    .tier-card.selected .tier-selected-check {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .tier-card.selected .tier-card-header .tier-name { color: var(--navy); }
+
+    /* ── Custom panel ───────────────────────────────────────────── */
+    .custom-panel {
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      margin-top: 12px;
+      box-shadow: var(--shadow);
+      animation: slide-down .22s ease;
+    }
+    @keyframes slide-down {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .custom-panel-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .custom-panel-title svg { width: 15px; height: 15px; fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    .custom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px 32px;
+    }
+    @media (max-width: 640px) { .custom-grid { grid-template-columns: 1fr; } }
+
+    .custom-field { display: flex; flex-direction: column; gap: 8px; }
+    .custom-field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+
+    /* Segmented control */
+    .seg-ctrl {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg-btn {
+      flex: 1;
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-2);
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background .15s, color .15s, box-shadow .15s;
+      white-space: nowrap;
+    }
+    .seg-btn:hover:not(.active) { background: rgba(0,0,0,.04); color: var(--text); }
+    .seg-btn.active {
+      background: var(--white);
+      color: var(--navy);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0,0,0,.1);
+    }
+
+    /* Toggle switch */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .toggle-label { font-size: 13px; font-weight: 500; color: var(--text); }
+    .toggle-wrap { position: relative; display: inline-flex; }
+    .toggle-input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      width: 40px; height: 22px;
+      background: var(--border);
+      border-radius: 11px;
+      cursor: pointer;
+      transition: background .2s;
+      display: flex;
+      align-items: center;
+      padding: 2px;
+    }
+    .toggle-thumb {
+      width: 18px; height: 18px;
+      background: var(--white);
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0,0,0,.2);
+      transition: transform .2s;
+    }
+    .toggle-input:checked + .toggle-track { background: var(--navy); }
+    .toggle-input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
+
+    .custom-est-row {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .custom-est-label { color: var(--text-2); }
+    .custom-est-value {
+      font-weight: 600;
+      color: var(--navy);
+      background: var(--accent-tint);
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 12.5px;
+    }
+
+    /* ── Log panel ──────────────────────────────────────────────── */
+    .log-section { margin-bottom: 28px; }
+
+    .log-panel {
+      background: var(--navy);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+      animation: slide-down .22s ease;
+    }
+    .log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+    }
+    .log-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255,255,255,.7);
+      letter-spacing: .3px;
+    }
+    .log-header-left svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .8px;
+      text-transform: uppercase;
+      color: #4ade80;
+      background: rgba(74,222,128,.1);
+      padding: 3px 9px;
+      border-radius: 20px;
+    }
+    .live-badge-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #4ade80;
+      animation: pulse-dot 1.2s ease-in-out infinite;
+    }
+    .log-body {
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.65;
+      padding: 16px 18px;
+      height: 240px;
+      overflow-y: auto;
+      color: rgba(255,255,255,.55);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,.15) transparent;
+    }
+    .log-body::-webkit-scrollbar { width: 5px; }
+    .log-body::-webkit-scrollbar-track { background: transparent; }
+    .log-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 4px; }
+    .log-line { display: block; padding: 1px 0; }
+    .log-line.log-green { color: #4ade80; }
+    .log-line.log-red   { color: #f87171; }
+    .log-line.log-amber { color: #fbbf24; }
+    .log-line.log-dim   { color: rgba(255,255,255,.38); }
+
+    /* ── Results card ───────────────────────────────────────────── */
+    .results-section { margin-bottom: 28px; }
+
+    .results-card {
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px 36px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      gap: 36px;
+      animation: slide-down .25s ease;
+    }
+    @media (max-width: 640px) {
+      .results-card { flex-direction: column; align-items: flex-start; padding: 24px; gap: 24px; }
+    }
+
+    .grade-circle {
+      width: 96px; height: 96px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .grade-circle::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      background: conic-gradient(var(--gc-color) var(--gc-pct), transparent 0);
+      z-index: 0;
+      opacity: .25;
+    }
+    .grade-letter {
+      font-size: 38px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -2px;
+      position: relative;
+      z-index: 1;
+    }
+    .grade-score {
+      font-size: 11.5px;
+      font-weight: 600;
+      position: relative;
+      z-index: 1;
+      opacity: .75;
+      margin-top: 1px;
+    }
+    .grade-a  { background: var(--green-bg); color: var(--green);  --gc-color: var(--green); }
+    .grade-b  { background: var(--blue-bg);  color: var(--blue);   --gc-color: var(--blue); }
+    .grade-c  { background: var(--amber-bg); color: var(--amber);  --gc-color: var(--amber); }
+    .grade-d, .grade-f { background: var(--red-bg); color: var(--red); --gc-color: var(--red); }
+
+    .results-info { flex: 1; }
+    .results-headline {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+      letter-spacing: -.3px;
+    }
+    .results-sub {
+      font-size: 13.5px;
+      color: var(--text-2);
+      margin-bottom: 18px;
+    }
+    .issue-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .issue-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .chip-red    { background: var(--red-bg);   color: var(--red);   }
+    .chip-amber  { background: var(--amber-bg);  color: var(--amber); }
+    .chip-blue   { background: var(--blue-bg);   color: var(--blue);  }
+    .results-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 22px;
+      background: var(--navy);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: none;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background .18s, box-shadow .18s, transform .12s;
+      box-shadow: 0 2px 8px rgba(15,23,42,.2);
+      text-decoration: none;
+    }
+    .btn-primary:hover {
+      background: #1e293b;
+      box-shadow: 0 4px 16px rgba(15,23,42,.3);
+      transform: translateY(-1px);
+    }
+    .btn-primary svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 22px;
+      background: var(--white);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color .18s, box-shadow .18s, transform .12s;
+    }
+    .btn-secondary:hover {
+      border-color: #94a3b8;
+      box-shadow: var(--shadow-sm);
+      transform: translateY(-1px);
+    }
+    .btn-secondary svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* ── Past audits table ──────────────────────────────────────── */
+    .history-section { margin-top: 12px; }
+
+    .history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .history-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -.2px;
+    }
+    .history-count {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-3);
+      background: var(--surface);
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+
+    .table-wrap {
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    thead { background: var(--page-bg); }
+    th {
+      text-align: left;
+      padding: 12px 16px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .6px;
+      text-transform: uppercase;
+      color: var(--text-3);
+      border-bottom: 1.5px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 13px 16px;
+      font-size: 13.5px;
+      color: var(--text);
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr { transition: background .12s; }
+    tbody tr:hover { background: var(--page-bg); }
+
+    .td-domain { font-weight: 500; }
+    .td-domain a { color: var(--text); text-decoration: none; }
+    .td-domain a:hover { color: var(--accent-dark); text-decoration: underline; }
+
+    .tier-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 500;
+      border-radius: 5px;
+      background: var(--surface);
+      color: var(--text-2);
+    }
+
+    .grade-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px; height: 30px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .grade-pill-a { background: var(--green-bg); color: var(--green); }
+    .grade-pill-b { background: var(--blue-bg);  color: var(--blue);  }
+    .grade-pill-c { background: var(--amber-bg); color: var(--amber); }
+    .grade-pill-d, .grade-pill-f { background: var(--red-bg); color: var(--red); }
+
+    .score-bar-wrap { display: flex; align-items: center; gap: 10px; min-width: 120px; }
+    .score-bar {
+      flex: 1;
+      height: 5px;
+      background: var(--surface);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .score-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--green);
+      transition: width .4s ease;
+    }
+    .score-num { font-size: 13px; font-weight: 600; color: var(--text); min-width: 32px; text-align: right; }
+
+    .dl-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-dark);
+      background: rgba(37,99,235,.07);
+      border: 1px solid rgba(37,99,235,.15);
+      border-radius: 6px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background .15s, border-color .15s;
+    }
+    .dl-btn:hover { background: rgba(37,99,235,.12); border-color: rgba(37,99,235,.3); }
+    .dl-btn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .dl-group { display: flex; gap: 5px; flex-wrap: wrap; }
+    .dl-btn-pdf    { color:#2563eb; background:rgba(37,99,235,.07);  border-color:rgba(37,99,235,.15); }
+    .dl-btn-pdf:hover    { background:rgba(37,99,235,.14); }
+    .dl-btn-schema { color:#7c3aed; background:rgba(124,58,237,.07); border-color:rgba(124,58,237,.15); }
+    .dl-btn-schema:hover { background:rgba(124,58,237,.14); }
+    .dl-btn-ai     { color:#059669; background:rgba(5,150,105,.07);  border-color:rgba(5,150,105,.15); }
+    .dl-btn-ai:hover     { background:rgba(5,150,105,.14); }
+    .dl-btn-json   { color:#0891b2; background:rgba(8,145,178,.07);  border-color:rgba(8,145,178,.15); }
+    .dl-btn-json:hover   { background:rgba(8,145,178,.14); }
+
+    /* Skeleton */
+    .skeleton-row td { padding: 13px 16px; }
+    .skeleton {
+      height: 14px;
+      background: linear-gradient(90deg, var(--surface) 0%, var(--border-light) 50%, var(--surface) 100%);
+      background-size: 200% 100%;
+      border-radius: 6px;
+      animation: shimmer 1.4s infinite;
+    }
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Empty state */
+    .empty-state {
+      padding: 52px 24px;
+      text-align: center;
+    }
+    .empty-state-icon {
+      width: 48px; height: 48px;
+      background: var(--surface);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 14px;
+    }
+    .empty-state-icon svg { width: 24px; height: 24px; fill: none; stroke: var(--text-3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .empty-state-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+    .empty-state-sub { font-size: 13px; color: var(--text-3); }
+
+    /* Divider line between sections */
+    .section-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 36px 0;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ─────────────────────────────────────────────────── -->
+<header class="header">
+  <div class="header-inner">
+    <div class="header-left">
+      <div class="header-logo">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      </div>
+      <div class="header-brand-text">
+        <div class="header-title">SEO Audit Platform</div>
+        <div class="header-tagline">Client-ready reports in minutes</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="header-stat">
+        <span class="header-stat-dot"></span>
+        <span>All systems operational</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ── Main ───────────────────────────────────────────────────── -->
+<main class="main">
+
+  <!-- URL input -->
+  <div class="url-section">
+    <div class="section-label">Target URL</div>
+    <div class="url-row">
+      <div class="url-input-wrap">
+        <span class="url-input-icon">
+          <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        </span>
+        <input
+          type="url"
+          id="urlInput"
+          class="url-input"
+          placeholder="https://client-site.com"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <button id="runBtn" class="run-btn" disabled>
+        <span class="run-btn-icon" id="runBtnIcon">
+          <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </span>
+        <span id="runBtnLabel">Run Audit</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Tier selector -->
+  <div class="tier-section">
+    <div class="section-label">Select Audit Tier</div>
+    <div class="tier-grid" id="tierGrid">
+
+      <!-- Quick Pitch -->
+      <div class="tier-card" data-tier="quick-pitch" tabindex="0" role="button" aria-pressed="false">
+        <div class="tier-selected-check">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="tier-card-header">
+          <div class="tier-name">Quick Pitch</div>
+          <span class="tier-badge badge-lead">Lead Magnet</span>
+        </div>
+        <div class="tier-desc">A fast teaser report perfect for prospect outreach and lead generation.</div>
+        <div class="tier-meta">
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Crawl depth</span>
+            <span class="tier-meta-val">10 pages</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Speed testing</span>
+            <span class="tier-meta-val">Homepage PSI</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">GSC integration</span>
+            <span class="tier-meta-val dash">—</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Output</span>
+            <span class="tier-meta-val">Teaser PDF</span>
+          </div>
+        </div>
+        <div class="tier-time">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ~45 sec
+        </div>
+      </div>
+
+      <!-- Starter -->
+      <div class="tier-card" data-tier="starter" tabindex="0" role="button" aria-pressed="false">
+        <div class="tier-selected-check">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="tier-card-header">
+          <div class="tier-name">Starter</div>
+          <span class="tier-badge badge-full">Full Audit</span>
+        </div>
+        <div class="tier-desc">Full technical and on-page audit across 50 pages — no performance testing overhead, fast results.</div>
+        <div class="tier-meta">
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Crawl depth</span>
+            <span class="tier-meta-val">50 pages</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Speed testing</span>
+            <span class="tier-meta-val">No PSI</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">GSC integration</span>
+            <span class="tier-meta-val dash">—</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Output</span>
+            <span class="tier-meta-val">Full PDF</span>
+          </div>
+        </div>
+        <div class="tier-time">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ~3 min
+        </div>
+      </div>
+
+      <!-- Standard -->
+      <div class="tier-card selected" data-tier="standard" tabindex="0" role="button" aria-pressed="true">
+        <div class="tier-selected-check">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="tier-card-header">
+          <div class="tier-name">Standard</div>
+          <span class="tier-badge badge-full">Full Audit</span>
+        </div>
+        <div class="tier-desc">Full audit with Core Web Vitals data on your 5 most important pages — the go-to for most client engagements.</div>
+        <div class="tier-meta">
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Crawl depth</span>
+            <span class="tier-meta-val">50 pages</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Speed testing</span>
+            <span class="tier-meta-val">Top 5 PSI</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">GSC integration</span>
+            <span class="tier-meta-val dash">—</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Output</span>
+            <span class="tier-meta-val">Full PDF</span>
+          </div>
+        </div>
+        <div class="tier-time">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ~6 min
+        </div>
+      </div>
+
+      <!-- Deep Dive -->
+      <div class="tier-card" data-tier="deep-dive" tabindex="0" role="button" aria-pressed="false">
+        <div class="tier-selected-check">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="tier-card-header">
+          <div class="tier-name">Deep Dive</div>
+          <span class="tier-badge badge-ai">Includes AI Export</span>
+        </div>
+        <div class="tier-desc">100-page crawl with speed data on top 20 URLs — plus a structured AI-ready file your team can act on immediately.</div>
+        <div class="tier-meta">
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Crawl depth</span>
+            <span class="tier-meta-val">100 pages</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Speed testing</span>
+            <span class="tier-meta-val">Top 20 PSI</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">GSC integration</span>
+            <span class="tier-meta-val dash">—</span>
+          </div>
+          <div class="tier-meta-row ai-row">
+            <span class="tier-meta-key">✦ AI-Ready Export</span>
+            <span class="tier-meta-val">✓ Included</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Output</span>
+            <span class="tier-meta-val">Full PDF + AI Report</span>
+          </div>
+        </div>
+        <div class="tier-time">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ~12 min
+        </div>
+      </div>
+
+      <!-- Premium -->
+      <div class="tier-card" data-tier="premium" tabindex="0" role="button" aria-pressed="false">
+        <div class="tier-selected-check">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="tier-card-header">
+          <div class="tier-name">Premium</div>
+          <span class="tier-badge badge-premium">Most Complete</span>
+        </div>
+        <div class="tier-desc">Everything: 200-page crawl, full-site speed testing, real GSC traffic data, schema snippets, and the AI-ready export — one complete deliverable.</div>
+        <div class="tier-meta">
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Crawl depth</span>
+            <span class="tier-meta-val">200 pages</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Speed testing</span>
+            <span class="tier-meta-val">All pages PSI</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">GSC integration</span>
+            <span class="tier-meta-val check">✓ Real traffic data</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Schema export</span>
+            <span class="tier-meta-val check">✓ JSON-LD snippets</span>
+          </div>
+          <div class="tier-meta-row ai-row">
+            <span class="tier-meta-key">✦ AI-Ready Export</span>
+            <span class="tier-meta-val">✓ Included</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Output</span>
+            <span class="tier-meta-val">PDF + AI Report + Schema</span>
+          </div>
+        </div>
+        <div class="tier-time">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ~20 min
+        </div>
+      </div>
+
+      <!-- Custom -->
+      <div class="tier-card" data-tier="custom" tabindex="0" role="button" aria-pressed="false">
+        <div class="tier-selected-check">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="tier-card-header">
+          <div class="tier-name">Custom</div>
+          <span class="tier-badge badge-custom">Build Your Own</span>
+        </div>
+        <div class="tier-desc">Configure crawl depth, speed testing, GSC, and schema export to your exact needs.</div>
+        <div class="tier-meta">
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Crawl depth</span>
+            <span class="tier-meta-val" id="customCrawlSummary">You choose</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Speed testing</span>
+            <span class="tier-meta-val" id="customSpeedSummary">You choose</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">GSC integration</span>
+            <span class="tier-meta-val" id="customGscSummary">You choose</span>
+          </div>
+          <div class="tier-meta-row">
+            <span class="tier-meta-key">Output</span>
+            <span class="tier-meta-val">Full PDF</span>
+          </div>
+        </div>
+        <div class="tier-time">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span id="customTimeSummary">You choose</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Custom panel -->
+    <div id="customPanel" class="custom-panel hidden">
+      <div class="custom-panel-title">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
+        Configure your custom audit
+      </div>
+      <div class="custom-grid">
+        <div class="custom-field">
+          <div class="custom-field-label">Crawl depth</div>
+          <div class="seg-ctrl" id="crawlSeg" role="group" aria-label="Crawl depth">
+            <button class="seg-btn" data-val="25">25 pages</button>
+            <button class="seg-btn active" data-val="50">50 pages</button>
+            <button class="seg-btn" data-val="100">100 pages</button>
+            <button class="seg-btn" data-val="200">200 pages</button>
+          </div>
+        </div>
+        <div class="custom-field">
+          <div class="custom-field-label">Speed testing (PSI)</div>
+          <div class="seg-ctrl" id="speedSeg" role="group" aria-label="Speed testing">
+            <button class="seg-btn active" data-val="0">None</button>
+            <button class="seg-btn" data-val="1">Homepage</button>
+            <button class="seg-btn" data-val="5">Top 5</button>
+            <button class="seg-btn" data-val="20">Top 20</button>
+            <button class="seg-btn" data-val="all">All</button>
+          </div>
+        </div>
+        <div class="custom-field">
+          <div class="custom-field-label">Integrations</div>
+          <div style="display:flex;flex-direction:column;gap:12px;margin-top:2px;">
+            <div class="toggle-row">
+              <span class="toggle-label">GSC Integration</span>
+              <label class="toggle-wrap" aria-label="GSC Integration">
+                <input type="checkbox" id="gscToggle" class="toggle-input" />
+                <div class="toggle-track"><div class="toggle-thumb"></div></div>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <span class="toggle-label">Schema export</span>
+              <label class="toggle-wrap" aria-label="Schema export">
+                <input type="checkbox" id="schemaToggle" class="toggle-input" />
+                <div class="toggle-track"><div class="toggle-thumb"></div></div>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <span class="toggle-label" style="color:#047857;font-weight:600;">✦ AI-Ready Export</span>
+              <label class="toggle-wrap" aria-label="AI-Ready Export">
+                <input type="checkbox" id="mdToggle" class="toggle-input" />
+                <div class="toggle-track"><div class="toggle-thumb"></div></div>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="custom-est-row">
+        <span class="custom-est-label">Estimated time:</span>
+        <span class="custom-est-value" id="customEst">~3 min</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live log panel -->
+  <div id="logSection" class="log-section hidden">
+    <div class="log-panel">
+      <div class="log-header">
+        <div class="log-header-left">
+          <svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Audit Log
+        </div>
+        <div id="liveBadge" class="live-badge hidden">
+          <span class="live-badge-dot"></span>
+          LIVE
+        </div>
+      </div>
+      <div class="log-body" id="logBody"></div>
+    </div>
+  </div>
+
+  <!-- Results card -->
+  <div id="resultsSection" class="results-section hidden">
+    <div class="results-card">
+      <div id="gradeCircle" class="grade-circle">
+        <div id="gradeLetter" class="grade-letter">—</div>
+        <div id="gradeScore" class="grade-score">— / 100</div>
+      </div>
+      <div class="results-info">
+        <div class="results-headline" id="resultsHeadline">Audit complete</div>
+        <div class="results-sub" id="resultsSub">Your report is ready to download.</div>
+        <div class="issue-chips" id="issueChips"></div>
+        <div class="results-actions">
+          <button id="downloadReportBtn" class="btn-primary hidden">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download Report
+          </button>
+          <button id="runAnotherBtn" class="btn-secondary">
+            <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/></svg>
+            Run Another
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <!-- Past audits table -->
+  <div class="history-section">
+    <div class="history-header">
+      <div class="history-title">Past Audits</div>
+      <span class="history-count" id="historyCount">Loading…</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>Tier</th>
+            <th>Grade</th>
+            <th>Score</th>
+            <th>Issues</th>
+            <th>Date</th>
+            <th>Report</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody">
+          <!-- skeleton rows -->
+          <tr class="skeleton-row"><td><div class="skeleton" style="width:55%"></div></td><td><div class="skeleton" style="width:70px"></div></td><td><div class="skeleton" style="width:30px;height:30px;border-radius:8px"></div></td><td><div class="skeleton" style="width:80%"></div></td><td><div class="skeleton" style="width:60%"></div></td><td><div class="skeleton" style="width:80px"></div></td><td><div class="skeleton" style="width:60px"></div></td></tr>
+          <tr class="skeleton-row"><td><div class="skeleton" style="width:65%"></div></td><td><div class="skeleton" style="width:70px"></div></td><td><div class="skeleton" style="width:30px;height:30px;border-radius:8px"></div></td><td><div class="skeleton" style="width:80%"></div></td><td><div class="skeleton" style="width:60%"></div></td><td><div class="skeleton" style="width:80px"></div></td><td><div class="skeleton" style="width:60px"></div></td></tr>
+          <tr class="skeleton-row"><td><div class="skeleton" style="width:45%"></div></td><td><div class="skeleton" style="width:70px"></div></td><td><div class="skeleton" style="width:30px;height:30px;border-radius:8px"></div></td><td><div class="skeleton" style="width:80%"></div></td><td><div class="skeleton" style="width:60%"></div></td><td><div class="skeleton" style="width:80px"></div></td><td><div class="skeleton" style="width:60px"></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── Tier config ─────────────────────────────────────────────── */
+  const TIERS = {
+    'quick-pitch': { max_pages: 10,  psi_pages: 1,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'starter':     { max_pages: 50,  psi_pages: 0,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'standard':    { max_pages: 50,  psi_pages: 5,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'deep-dive':   { max_pages: 100, psi_pages: 20, psi_all: false, gsc: false, schema_export: false, md: true  },
+    'premium':     { max_pages: 100, psi_pages: -1, psi_all: true,  gsc: true,  schema_export: true,  md: true  },
+  };
+
+  const TIER_LABELS = {
+    'quick-pitch': 'Quick Pitch',
+    'starter':     'Starter',
+    'standard':    'Standard',
+    'deep-dive':   'Deep Dive',
+    'premium':     'Premium',
+    'custom':      'Custom',
+  };
+
+  /* ── State ───────────────────────────────────────────────────── */
+  let selectedTier = 'standard';
+  let isRunning    = false;
+  let customOpts   = { max_pages: 50, psi_pages: 0, psi_all: false, gsc: false, schema_export: false, md: false };
+  let lastJobId    = null;
+
+  /* ── DOM refs ────────────────────────────────────────────────── */
+  const urlInput          = document.getElementById('urlInput');
+  const runBtn            = document.getElementById('runBtn');
+  const runBtnIcon        = document.getElementById('runBtnIcon');
+  const runBtnLabel       = document.getElementById('runBtnLabel');
+  const tierCards         = document.querySelectorAll('.tier-card');
+  const customPanel       = document.getElementById('customPanel');
+  const crawlSeg          = document.getElementById('crawlSeg');
+  const speedSeg          = document.getElementById('speedSeg');
+  const gscToggle         = document.getElementById('gscToggle');
+  const schemaToggle      = document.getElementById('schemaToggle');
+  const mdToggle          = document.getElementById('mdToggle');
+  const customEst         = document.getElementById('customEst');
+  const customCrawlSum    = document.getElementById('customCrawlSummary');
+  const customSpeedSum    = document.getElementById('customSpeedSummary');
+  const customGscSum      = document.getElementById('customGscSummary');
+  const customTimeSumEl   = document.getElementById('customTimeSummary');
+  const logSection        = document.getElementById('logSection');
+  const logBody           = document.getElementById('logBody');
+  const liveBadge         = document.getElementById('liveBadge');
+  const resultsSection    = document.getElementById('resultsSection');
+  const gradeCircle       = document.getElementById('gradeCircle');
+  const gradeLetter       = document.getElementById('gradeLetter');
+  const gradeScore        = document.getElementById('gradeScore');
+  const resultsHeadline   = document.getElementById('resultsHeadline');
+  const resultsSub        = document.getElementById('resultsSub');
+  const issueChips        = document.getElementById('issueChips');
+  const downloadReportBtn = document.getElementById('downloadReportBtn');
+  const runAnotherBtn     = document.getElementById('runAnotherBtn');
+  const historyBody       = document.getElementById('historyBody');
+  const historyCount      = document.getElementById('historyCount');
+
+  /* ── URL input → enable button ───────────────────────────────── */
+  urlInput.addEventListener('input', updateRunBtn);
+  function updateRunBtn() {
+    const hasUrl = urlInput.value.trim().length > 0;
+    runBtn.disabled = !hasUrl || isRunning;
+    runBtnLabel.textContent = isRunning
+      ? 'Running…'
+      : `Run ${TIER_LABELS[selectedTier] || 'Audit'}`;
+  }
+
+  /* ── Tier card selection ─────────────────────────────────────── */
+  tierCards.forEach(card => {
+    card.addEventListener('click', () => selectTier(card.dataset.tier));
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectTier(card.dataset.tier); }
+    });
+  });
+
+  function selectTier(tier) {
+    if (isRunning) return;
+    selectedTier = tier;
+    tierCards.forEach(c => {
+      const active = c.dataset.tier === tier;
+      c.classList.toggle('selected', active);
+      c.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    customPanel.classList.toggle('hidden', tier !== 'custom');
+    updateRunBtn();
+  }
+
+  /* ── Custom panel ────────────────────────────────────────────── */
+  function activateSeg(seg, val) {
+    seg.querySelectorAll('.seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.val === String(val));
+    });
+  }
+
+  crawlSeg.addEventListener('click', e => {
+    if (!e.target.matches('.seg-btn')) return;
+    activateSeg(crawlSeg, e.target.dataset.val);
+    customOpts.max_pages = parseInt(e.target.dataset.val, 10);
+    updateCustomSummary();
+  });
+
+  speedSeg.addEventListener('click', e => {
+    if (!e.target.matches('.seg-btn')) return;
+    activateSeg(speedSeg, e.target.dataset.val);
+    const v = e.target.dataset.val;
+    if (v === 'all') {
+      customOpts.psi_all   = true;
+      customOpts.psi_pages = 0;
+    } else {
+      customOpts.psi_all   = false;
+      customOpts.psi_pages = parseInt(v, 10);
+    }
+    updateCustomSummary();
+  });
+
+  gscToggle.addEventListener('change', () => {
+    customOpts.gsc = gscToggle.checked;
+    updateCustomSummary();
+  });
+
+  schemaToggle.addEventListener('change', () => {
+    customOpts.schema_export = schemaToggle.checked;
+    updateCustomSummary();
+  });
+
+  mdToggle.addEventListener('change', () => {
+    customOpts.md = mdToggle.checked;
+    updateCustomSummary();
+  });
+
+  function estimateCustomTime() {
+    let mins = 1;
+    mins += customOpts.max_pages / 50 * 1.5;
+    if (customOpts.psi_all)        mins += 10;
+    else if (customOpts.psi_pages) mins += customOpts.psi_pages * 0.35;
+    if (customOpts.gsc)            mins += 1.5;
+    const r = Math.round(mins);
+    return `~${r} min`;
+  }
+
+  function speedLabel() {
+    if (customOpts.psi_all) return 'All pages PSI';
+    if (!customOpts.psi_pages) return 'No PSI';
+    if (customOpts.psi_pages === 1) return 'Homepage PSI';
+    return `Top ${customOpts.psi_pages} PSI`;
+  }
+
+  function updateCustomSummary() {
+    const t = estimateCustomTime();
+    customEst.textContent      = t;
+    customCrawlSum.textContent = `${customOpts.max_pages} pages`;
+    customSpeedSum.textContent = speedLabel();
+    customGscSum.textContent   = customOpts.gsc ? '✓ Included' : '—';
+    customGscSum.className     = 'tier-meta-val ' + (customOpts.gsc ? 'check' : 'dash');
+    customTimeSumEl.textContent = t;
+  }
+
+  updateCustomSummary();
+
+  /* ── Run Audit ───────────────────────────────────────────────── */
+  runBtn.addEventListener('click', startAudit);
+
+  async function startAudit() {
+    let url = urlInput.value.trim();
+    if (!url || isRunning) return;
+    // Auto-prepend https:// if no protocol given
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = 'https://' + url;
+      urlInput.value = url;
+    }
+
+    isRunning = true;
+    runBtn.disabled = true;
+    runBtnLabel.textContent = 'Running…';
+    runBtnIcon.innerHTML = '<div class="spinner"></div>';
+
+    // show log, hide results
+    logSection.classList.remove('hidden');
+    resultsSection.classList.add('hidden');
+    logBody.innerHTML = '';
+    liveBadge.classList.remove('hidden');
+
+    const options = selectedTier === 'custom'
+      ? { ...customOpts }
+      : { ...TIERS[selectedTier] };
+
+    appendLog(`Starting ${TIER_LABELS[selectedTier]} audit for ${url}`, 'dim');
+
+    let jobId = null;
+    try {
+      const res = await fetch('/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, tier: selectedTier, ...options }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      jobId = data.job_id;
+      lastJobId = jobId;
+      appendLog(`[1/3] Job created — ID ${jobId}`, 'amber');
+    } catch (err) {
+      appendLog(`✗ Failed to start audit: ${err.message}`, 'red');
+      finishRunning();
+      return;
+    }
+
+    // SSE stream with auto-reconnect
+    let sseRetries = 0;
+    const MAX_SSE_RETRIES = 20;   // give up after ~5 min of reconnects
+    let evtSource = null;
+    let auditDone = false;
+
+    function connectSSE() {
+      if (auditDone) return;
+      evtSource = new EventSource(`/stream/${jobId}`);
+
+      evtSource.onmessage = e => {
+        sseRetries = 0;
+        const line = e.data;
+        let cls = 'default';
+        if (line.includes('✓'))                              cls = 'green';
+        else if (line.includes('✗') || /error/i.test(line)) cls = 'red';
+        else if (/\[\d+\/\d+\]/.test(line))                 cls = 'amber';
+        else if (line.includes('↳') || line.includes('PSI page') || line.includes('Crawled')) cls = 'dim';
+        appendLog(line, cls);
+      };
+
+      evtSource.addEventListener('done', e => {
+        auditDone = true;
+        evtSource.close();
+        liveBadge.classList.add('hidden');
+        appendLog('✓ Audit complete.', 'green');
+        try {
+          const result = JSON.parse(e.data);
+          showResults(result);
+          loadHistory();
+        } catch (_) {
+          appendLog('✗ Could not parse result payload.', 'red');
+        }
+        finishRunning();
+      });
+
+      evtSource.onerror = () => {
+        evtSource.close();
+        if (auditDone) return;
+        sseRetries++;
+        if (sseRetries > MAX_SSE_RETRIES) {
+          liveBadge.classList.add('hidden');
+          appendLog('⚠ Stream disconnected — audit still running. Check Past Audits when done.', 'amber');
+          finishRunning();
+          return;
+        }
+        const wait = Math.min(2000 * sseRetries, 15000);
+        appendLog(`↻ Reconnecting in ${Math.round(wait/1000)}s… (${sseRetries}/${MAX_SSE_RETRIES})`, 'dim');
+        setTimeout(connectSSE, wait);
+      };
+    }
+
+    connectSSE();
+  }
+
+  function finishRunning() {
+    isRunning = false;
+    runBtnIcon.innerHTML = '<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+    updateRunBtn();
+  }
+
+  function appendLog(text, type = 'default') {
+    const span = document.createElement('span');
+    span.className = 'log-line';
+    if (type === 'green')  span.classList.add('log-green');
+    if (type === 'red')    span.classList.add('log-red');
+    if (type === 'amber')  span.classList.add('log-amber');
+    if (type === 'dim')    span.classList.add('log-dim');
+    span.textContent = text;
+    logBody.appendChild(span);
+    logBody.scrollTop = logBody.scrollHeight;
+  }
+
+  /* ── Results ─────────────────────────────────────────────────── */
+  function showResults(r) {
+    resultsSection.classList.remove('hidden');
+
+    const g = (r.grade || 'F').toUpperCase();
+    const gradeClass =
+      g === 'A' ? 'grade-a' :
+      g === 'B' ? 'grade-b' :
+      g === 'C' ? 'grade-c' :
+      g === 'D' ? 'grade-d' : 'grade-f';
+
+    gradeCircle.className = `grade-circle ${gradeClass}`;
+    gradeLetter.textContent = g;
+    gradeScore.textContent  = `${r.score ?? 0} / 100`;
+    gradeCircle.style.setProperty('--gc-pct', `${r.score ?? 0}%`);
+
+    const domain = (() => { try { return new URL(urlInput.value).hostname; } catch(_){ return urlInput.value; } })();
+    resultsHeadline.textContent = `Audit complete — ${domain}`;
+    resultsSub.textContent      = `Grade ${g} · ${r.score ?? 0}/100 overall score`;
+
+    // issue chips
+    issueChips.innerHTML = '';
+    const chips = [
+      { count: r.critical ?? 0, label: 'Critical', cls: 'chip-red' },
+      { count: r.high     ?? 0, label: 'High',     cls: 'chip-amber' },
+      { count: r.medium   ?? 0, label: 'Medium',   cls: 'chip-blue' },
+    ];
+    chips.forEach(({ count, label, cls }) => {
+      const chip = document.createElement('span');
+      chip.className = `issue-chip ${cls}`;
+      chip.textContent = `${count} ${label}`;
+      issueChips.appendChild(chip);
+    });
+
+    // download button
+    if (r.pdf_available && r.job_id) {
+      downloadReportBtn.classList.remove('hidden');
+      downloadReportBtn.onclick = () => { window.open(`/report/${r.job_id}`, '_blank'); };
+    } else {
+      downloadReportBtn.classList.add('hidden');
+    }
+
+    resultsSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  /* ── Run Another ─────────────────────────────────────────────── */
+  runAnotherBtn.addEventListener('click', () => {
+    resultsSection.classList.add('hidden');
+    logSection.classList.add('hidden');
+    logBody.innerHTML = '';
+    urlInput.value = '';
+    urlInput.focus();
+    updateRunBtn();
+  });
+
+  /* ── Past audits table ───────────────────────────────────────── */
+  async function loadHistory() {
+    try {
+      const res = await fetch('/jobs');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const jobs = await res.json();
+      renderHistory(jobs);
+    } catch (_) {
+      renderHistory(null);
+    }
+  }
+
+  function renderHistory(jobs) {
+    historyBody.innerHTML = '';
+
+    if (!jobs || jobs.length === 0) {
+      historyCount.textContent = '0 audits';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="7">
+        <div class="empty-state">
+          <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+          </div>
+          <div class="empty-state-title">No audits yet</div>
+          <div class="empty-state-sub">Run your first audit above to see results here.</div>
+        </div>
+      </td>`;
+      historyBody.appendChild(tr);
+      return;
+    }
+
+    historyCount.textContent = `${jobs.length} audit${jobs.length !== 1 ? 's' : ''}`;
+
+    jobs.forEach(job => {
+      const g = (job.grade || '—').toUpperCase();
+      const gradeClass =
+        g === 'A' ? 'grade-pill-a' :
+        g === 'B' ? 'grade-pill-b' :
+        g === 'C' ? 'grade-pill-c' :
+        g === 'D' ? 'grade-pill-d' :
+        g === 'F' ? 'grade-pill-f' : '';
+
+      const score = job.score ?? 0;
+      const barColor =
+        score >= 80 ? 'var(--green)' :
+        score >= 60 ? 'var(--amber)' : 'var(--red)';
+
+      const dateStr = (job.timestamp || job.created_at)
+        ? new Date(job.timestamp || job.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '—';
+
+      const domain = job.domain || (() => { try { return new URL(job.url || '').hostname; } catch(_){ return job.url || '—'; } })();
+      const tierLabel = TIER_LABELS[job.tier] || job.tier || '—';
+      const totalIssues = (job.critical ?? 0) + (job.high ?? 0) + (job.medium ?? 0);
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="td-domain"><a href="${escHtml(job.url || '')}" target="_blank" rel="noopener">${escHtml(domain)}</a></td>
+        <td><span class="tier-pill">${escHtml(tierLabel)}</span></td>
+        <td><span class="grade-pill ${gradeClass}">${escHtml(g)}</span></td>
+        <td>
+          <div class="score-bar-wrap">
+            <div class="score-bar"><div class="score-bar-fill" style="width:${score}%;background:${barColor}"></div></div>
+            <span class="score-num">${score}</span>
+          </div>
+        </td>
+        <td>${totalIssues > 0 ? totalIssues : '—'}</td>
+        <td style="color:var(--text-2);font-size:13px">${escHtml(dateStr)}</td>
+        <td><div class="dl-group">${buildDownloadButtons(job)}</div></td>
+      `;
+      historyBody.appendChild(tr);
+    });
+  }
+
+  function buildDownloadButtons(job) {
+    const dl = job.downloads || {};
+    // Fallback: legacy pdf_path_rel field
+    if (!dl.pdf && job.pdf_path_rel) dl.pdf = job.pdf_path_rel;
+
+    const BTN_CONFIG = [
+      { key: 'pdf',        label: 'PDF',       icon: `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,  cls: 'dl-btn-pdf',    title: 'Executive PDF report' },
+      { key: 'md_report',  label: 'AI Report', icon: `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>`, cls: 'dl-btn-ai',     title: 'AI-ready Markdown report — paste into Claude or Cursor' },
+      { key: 'schema',     label: 'Schema',    icon: `<svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,                                        cls: 'dl-btn-schema', title: 'JSON-LD schema snippets' },
+      { key: 'audit_json', label: 'JSON',      icon: `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>`, cls: 'dl-btn-json',  title: 'Raw audit data (JSON)' },
+    ];
+
+    const buttons = BTN_CONFIG
+      .filter(b => dl[b.key])
+      .map(b => `<a href="${escHtml(dl[b.key])}" target="_blank" class="dl-btn ${b.cls}" title="${b.title || ''}">${b.icon}${b.label}</a>`)
+      .join('');
+
+    return buttons || '<span style="color:var(--text-3);font-size:13px">—</span>';
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* ── Init ────────────────────────────────────────────────────── */
+  loadHistory();
+  updateRunBtn();
+
+})();
+</script>
+</body>
+</html>
