@@ -828,6 +828,9 @@
     .dl-btn-ai:hover     { background:rgba(5,150,105,.14); }
     .dl-btn-json   { color:#0891b2; background:rgba(8,145,178,.07);  border-color:rgba(8,145,178,.15); }
     .dl-btn-json:hover   { background:rgba(8,145,178,.14); }
+    .dl-btn-delete { color:#dc2626; background:rgba(220,38,38,.06); border-color:rgba(220,38,38,.2); padding:5px 8px; margin-left:4px; cursor:pointer; font:inherit; }
+    .dl-btn-delete:hover:not(:disabled) { background:rgba(220,38,38,.14); }
+    .dl-btn-delete svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; display:block; }
 
     /* Skeleton */
     .skeleton-row td { padding: 13px 16px; }
@@ -926,16 +929,16 @@
     <div class="section-label">Select Audit Tier</div>
     <div class="tier-grid" id="tierGrid">
 
-      <!-- Quick Pitch -->
-      <div class="tier-card" data-tier="quick-pitch" tabindex="0" role="button" aria-pressed="false">
+      <!-- Snapshot -->
+      <div class="tier-card" data-tier="snapshot" tabindex="0" role="button" aria-pressed="false">
         <div class="tier-selected-check">
           <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <div class="tier-card-header">
-          <div class="tier-name">Quick Pitch</div>
-          <span class="tier-badge badge-lead">Lead Magnet</span>
+          <div class="tier-name">Snapshot</div>
+          <span class="tier-badge badge-lead">Free Teaser</span>
         </div>
-        <div class="tier-desc">A fast teaser report perfect for prospect outreach and lead generation.</div>
+        <div class="tier-desc">2-page teaser PDF showing overall score, top 3 critical issues, and AI Visibility gap — perfect for prospect outreach.</div>
         <div class="tier-meta">
           <div class="tier-meta-row">
             <span class="tier-meta-key">Crawl depth</span>
@@ -949,9 +952,13 @@
             <span class="tier-meta-key">GSC integration</span>
             <span class="tier-meta-val dash">—</span>
           </div>
+          <div class="tier-meta-row ai-row">
+            <span class="tier-meta-key">✦ AI Visibility</span>
+            <span class="tier-meta-val">Score only</span>
+          </div>
           <div class="tier-meta-row">
             <span class="tier-meta-key">Output</span>
-            <span class="tier-meta-val">Teaser PDF</span>
+            <span class="tier-meta-val">2-page Teaser PDF</span>
           </div>
         </div>
         <div class="tier-time">
@@ -960,50 +967,16 @@
         </div>
       </div>
 
-      <!-- Starter -->
-      <div class="tier-card" data-tier="starter" tabindex="0" role="button" aria-pressed="false">
+      <!-- Audit -->
+      <div class="tier-card" data-tier="audit" tabindex="0" role="button" aria-pressed="false">
         <div class="tier-selected-check">
           <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <div class="tier-card-header">
-          <div class="tier-name">Starter</div>
+          <div class="tier-name">Audit</div>
           <span class="tier-badge badge-full">Full Audit</span>
         </div>
-        <div class="tier-desc">Full technical and on-page audit across 50 pages — no performance testing overhead, fast results.</div>
-        <div class="tier-meta">
-          <div class="tier-meta-row">
-            <span class="tier-meta-key">Crawl depth</span>
-            <span class="tier-meta-val">50 pages</span>
-          </div>
-          <div class="tier-meta-row">
-            <span class="tier-meta-key">Speed testing</span>
-            <span class="tier-meta-val">No PSI</span>
-          </div>
-          <div class="tier-meta-row">
-            <span class="tier-meta-key">GSC integration</span>
-            <span class="tier-meta-val dash">—</span>
-          </div>
-          <div class="tier-meta-row">
-            <span class="tier-meta-key">Output</span>
-            <span class="tier-meta-val">Full PDF</span>
-          </div>
-        </div>
-        <div class="tier-time">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          ~3 min
-        </div>
-      </div>
-
-      <!-- Standard -->
-      <div class="tier-card selected" data-tier="standard" tabindex="0" role="button" aria-pressed="true">
-        <div class="tier-selected-check">
-          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-        </div>
-        <div class="tier-card-header">
-          <div class="tier-name">Standard</div>
-          <span class="tier-badge badge-full">Full Audit</span>
-        </div>
-        <div class="tier-desc">Full audit with Core Web Vitals data on your 5 most important pages — the go-to for most client engagements.</div>
+        <div class="tier-desc">Complete technical and on-page audit across 50 pages with Core Web Vitals on your 5 most critical pages. Full AI Visibility scoring included.</div>
         <div class="tier-meta">
           <div class="tier-meta-row">
             <span class="tier-meta-key">Crawl depth</span>
@@ -1017,6 +990,10 @@
             <span class="tier-meta-key">GSC integration</span>
             <span class="tier-meta-val dash">—</span>
           </div>
+          <div class="tier-meta-row ai-row">
+            <span class="tier-meta-key">✦ AI Visibility</span>
+            <span class="tier-meta-val">Full report</span>
+          </div>
           <div class="tier-meta-row">
             <span class="tier-meta-key">Output</span>
             <span class="tier-meta-val">Full PDF</span>
@@ -1028,16 +1005,16 @@
         </div>
       </div>
 
-      <!-- Deep Dive -->
-      <div class="tier-card" data-tier="deep-dive" tabindex="0" role="button" aria-pressed="false">
+      <!-- Audit + Action Plan -->
+      <div class="tier-card selected" data-tier="audit-action" tabindex="0" role="button" aria-pressed="true">
         <div class="tier-selected-check">
           <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <div class="tier-card-header">
-          <div class="tier-name">Deep Dive</div>
-          <span class="tier-badge badge-ai">Includes AI Export</span>
+          <div class="tier-name">Audit + Action Plan</div>
+          <span class="tier-badge badge-ai">Recommended</span>
         </div>
-        <div class="tier-desc">100-page crawl with speed data on top 20 URLs — plus a structured AI-ready file your team can act on immediately.</div>
+        <div class="tier-desc">100-page crawl, speed data on top 20 URLs, LLM Briefing Doc, and Claude-generated copy-paste fixes for your top 10 issues — the consultant favourite.</div>
         <div class="tier-meta">
           <div class="tier-meta-row">
             <span class="tier-meta-key">Crawl depth</span>
@@ -1052,12 +1029,16 @@
             <span class="tier-meta-val dash">—</span>
           </div>
           <div class="tier-meta-row ai-row">
-            <span class="tier-meta-key">✦ AI-Ready Export</span>
+            <span class="tier-meta-key">✦ AI Visibility + Claude fixes</span>
             <span class="tier-meta-val">✓ Included</span>
           </div>
           <div class="tier-meta-row">
+            <span class="tier-meta-key">LLM Briefing Doc</span>
+            <span class="tier-meta-val check">✓ Included</span>
+          </div>
+          <div class="tier-meta-row">
             <span class="tier-meta-key">Output</span>
-            <span class="tier-meta-val">Full PDF + AI Report</span>
+            <span class="tier-meta-val">Full PDF + AI Markdown</span>
           </div>
         </div>
         <div class="tier-time">
@@ -1066,16 +1047,16 @@
         </div>
       </div>
 
-      <!-- Premium -->
-      <div class="tier-card" data-tier="premium" tabindex="0" role="button" aria-pressed="false">
+      <!-- Strategic Audit -->
+      <div class="tier-card" data-tier="strategic" tabindex="0" role="button" aria-pressed="false">
         <div class="tier-selected-check">
           <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <div class="tier-card-header">
-          <div class="tier-name">Premium</div>
+          <div class="tier-name">Strategic Audit</div>
           <span class="tier-badge badge-premium">Most Complete</span>
         </div>
-        <div class="tier-desc">Everything: 200-page crawl, full-site speed testing, real GSC traffic data, schema snippets, and the AI-ready export — one complete deliverable.</div>
+        <div class="tier-desc">Everything: 200-page crawl, full-site speed testing, real GSC traffic data, schema JSON-LD snippets, LLM Briefing Doc, Claude fixes, and AI Visibility — one board-ready deliverable.</div>
         <div class="tier-meta">
           <div class="tier-meta-row">
             <span class="tier-meta-key">Crawl depth</span>
@@ -1094,12 +1075,12 @@
             <span class="tier-meta-val check">✓ JSON-LD snippets</span>
           </div>
           <div class="tier-meta-row ai-row">
-            <span class="tier-meta-key">✦ AI-Ready Export</span>
+            <span class="tier-meta-key">✦ AI Visibility + Claude fixes</span>
             <span class="tier-meta-val">✓ Included</span>
           </div>
           <div class="tier-meta-row">
             <span class="tier-meta-key">Output</span>
-            <span class="tier-meta-val">PDF + AI Report + Schema</span>
+            <span class="tier-meta-val">PDF + AI Markdown + Schema</span>
           </div>
         </div>
         <div class="tier-time">
@@ -1131,9 +1112,13 @@
             <span class="tier-meta-key">GSC integration</span>
             <span class="tier-meta-val" id="customGscSummary">You choose</span>
           </div>
+          <div class="tier-meta-row ai-row">
+            <span class="tier-meta-key">✦ AI Visibility</span>
+            <span class="tier-meta-val">✓ Always included</span>
+          </div>
           <div class="tier-meta-row">
             <span class="tier-meta-key">Output</span>
-            <span class="tier-meta-val">Full PDF</span>
+            <span class="tier-meta-val" id="customOutputSummary">PDF (+ AI Markdown optional)</span>
           </div>
         </div>
         <div class="tier-time">
@@ -1191,6 +1176,13 @@
               <span class="toggle-label" style="color:#047857;font-weight:600;">✦ AI-Ready Export</span>
               <label class="toggle-wrap" aria-label="AI-Ready Export">
                 <input type="checkbox" id="mdToggle" class="toggle-input" />
+                <div class="toggle-track"><div class="toggle-thumb"></div></div>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <span class="toggle-label" style="color:#047857;font-weight:600;">✦ Claude fix suggestions</span>
+              <label class="toggle-wrap" aria-label="Claude fix suggestions">
+                <input type="checkbox" id="claudeFixesToggle" class="toggle-input" />
                 <div class="toggle-track"><div class="toggle-thumb"></div></div>
               </label>
             </div>
@@ -1285,26 +1277,36 @@
 
   /* ── Tier config ─────────────────────────────────────────────── */
   const TIERS = {
-    'quick-pitch': { max_pages: 10,  psi_pages: 1,  psi_all: false, gsc: false, schema_export: false, md: false },
-    'starter':     { max_pages: 50,  psi_pages: 0,  psi_all: false, gsc: false, schema_export: false, md: false },
-    'standard':    { max_pages: 50,  psi_pages: 5,  psi_all: false, gsc: false, schema_export: false, md: false },
-    'deep-dive':   { max_pages: 100, psi_pages: 20, psi_all: false, gsc: false, schema_export: false, md: true  },
-    'premium':     { max_pages: 100, psi_pages: -1, psi_all: true,  gsc: true,  schema_export: true,  md: true  },
+    'snapshot':     { max_pages: 10,  psi_pages: 1,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'audit':        { max_pages: 50,  psi_pages: 5,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'audit-action': { max_pages: 100, psi_pages: 20, psi_all: false, gsc: false, schema_export: false, md: true  },
+    'strategic':    { max_pages: 200, psi_pages: -1, psi_all: true,  gsc: true,  schema_export: true,  md: true  },
+    // legacy aliases (still accepted by backend)
+    'quick-pitch':  { max_pages: 10,  psi_pages: 1,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'starter':      { max_pages: 50,  psi_pages: 0,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'standard':     { max_pages: 50,  psi_pages: 5,  psi_all: false, gsc: false, schema_export: false, md: false },
+    'deep-dive':    { max_pages: 100, psi_pages: 20, psi_all: false, gsc: false, schema_export: false, md: true  },
+    'premium':      { max_pages: 200, psi_pages: -1, psi_all: true,  gsc: true,  schema_export: true,  md: true  },
   };
 
   const TIER_LABELS = {
-    'quick-pitch': 'Quick Pitch',
-    'starter':     'Starter',
-    'standard':    'Standard',
-    'deep-dive':   'Deep Dive',
-    'premium':     'Premium',
-    'custom':      'Custom',
+    'snapshot':     'Snapshot',
+    'audit':        'Audit',
+    'audit-action': 'Audit + Action Plan',
+    'strategic':    'Strategic Audit',
+    'custom':       'Custom',
+    // legacy
+    'quick-pitch':  'Quick Pitch',
+    'starter':      'Starter',
+    'standard':     'Standard',
+    'deep-dive':    'Deep Dive',
+    'premium':      'Premium',
   };
 
   /* ── State ───────────────────────────────────────────────────── */
-  let selectedTier = 'standard';
+  let selectedTier = 'audit-action';
   let isRunning    = false;
-  let customOpts   = { max_pages: 50, psi_pages: 0, psi_all: false, gsc: false, schema_export: false, md: false };
+  let customOpts   = { max_pages: 50, psi_pages: 0, psi_all: false, gsc: false, schema_export: false, md: false, claude_fixes: false };
   let lastJobId    = null;
 
   /* ── DOM refs ────────────────────────────────────────────────── */
@@ -1319,6 +1321,7 @@
   const gscToggle         = document.getElementById('gscToggle');
   const schemaToggle      = document.getElementById('schemaToggle');
   const mdToggle          = document.getElementById('mdToggle');
+  const claudeFixesToggle = document.getElementById('claudeFixesToggle');
   const customEst         = document.getElementById('customEst');
   const customCrawlSum    = document.getElementById('customCrawlSummary');
   const customSpeedSum    = document.getElementById('customSpeedSummary');
@@ -1412,6 +1415,11 @@
     updateCustomSummary();
   });
 
+  claudeFixesToggle.addEventListener('change', () => {
+    customOpts.claude_fixes = claudeFixesToggle.checked;
+    updateCustomSummary();
+  });
+
   function estimateCustomTime() {
     let mins = 1;
     mins += customOpts.max_pages / 50 * 1.5;
@@ -1437,6 +1445,14 @@
     customGscSum.textContent   = customOpts.gsc ? '✓ Included' : '—';
     customGscSum.className     = 'tier-meta-val ' + (customOpts.gsc ? 'check' : 'dash');
     customTimeSumEl.textContent = t;
+    // Update output summary
+    const outputEl = document.getElementById('customOutputSummary');
+    if (outputEl) {
+      const parts = ['PDF'];
+      if (customOpts.md) parts.push('AI Markdown');
+      if (customOpts.claude_fixes) parts.push('Claude fixes');
+      outputEl.textContent = parts.join(' + ');
+    }
   }
 
   updateCustomSummary();
@@ -1684,7 +1700,15 @@
         </td>
         <td>${totalIssues > 0 ? totalIssues : '—'}</td>
         <td style="color:var(--text-2);font-size:13px">${escHtml(dateStr)}</td>
-        <td><div class="dl-group">${buildDownloadButtons(job)}</div></td>
+        <td>
+          <div class="dl-group">
+            ${buildDownloadButtons(job)}
+            <button class="dl-btn dl-btn-delete" title="Delete all files for this audit"
+              data-job-id="${escHtml(job.job_id)}">
+              <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+            </button>
+          </div>
+        </td>
       `;
       historyBody.appendChild(tr);
     });
@@ -1709,6 +1733,42 @@
 
     return buttons || '<span style="color:var(--text-3);font-size:13px">—</span>';
   }
+
+  // Event delegation — handles delete clicks on dynamically rendered rows
+  historyBody.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.dl-btn-delete');
+    if (!btn) return;
+    const jobId = btn.dataset.jobId;
+    if (!jobId) return;
+    if (!confirm('Delete all files for this audit? This cannot be undone.')) return;
+
+    const row = btn.closest('tr');
+    btn.disabled = true;
+    btn.style.opacity = '0.5';
+
+    try {
+      const res = await fetch(`/job/${jobId}`, { method: 'DELETE' });
+      if (res.ok) {
+        row.style.transition = 'opacity 0.3s';
+        row.style.opacity = '0';
+        setTimeout(() => {
+          row.remove();
+          const remaining = historyBody.querySelectorAll('tr:not(.skeleton-row)').length;
+          historyCount.textContent = `${remaining} audit${remaining !== 1 ? 's' : ''}`;
+          if (remaining === 0) renderHistory([]);
+        }, 300);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(`Delete failed: ${err.detail || res.statusText}`);
+        btn.disabled = false;
+        btn.style.opacity = '1';
+      }
+    } catch (e) {
+      alert(`Delete failed: ${e.message}`);
+      btn.disabled = false;
+      btn.style.opacity = '1';
+    }
+  });
 
   function escHtml(str) {
     return String(str)

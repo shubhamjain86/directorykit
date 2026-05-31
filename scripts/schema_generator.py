@@ -13,6 +13,8 @@ from datetime import datetime
 from urllib.parse import urlparse
 
 
+# Note: FAQPage rich results were restricted to gov/health sites by Google in August 2023.
+# Use HowTo for instructional content, Article for editorial content, WebPage as a fallback.
 SCHEMA_MAP = {
     "homepage": {
         "types": ["Organization", "WebSite"],
@@ -23,28 +25,28 @@ SCHEMA_MAP = {
         "rich_result": "Price, rating stars, availability in search results",
     },
     "listing": {
-        "types": ["ItemList", "FAQPage"],
-        "rich_result": "FAQ accordions in search results",
+        "types": ["ItemList"],
+        "rich_result": "List rich results in search",
     },
     "detail": {
-        "types": ["LocalBusiness", "FAQPage"],
+        "types": ["LocalBusiness"],
         "rich_result": "Address, hours, ratings in search results",
     },
     "profile": {
-        "types": ["LocalBusiness", "FAQPage"],
+        "types": ["LocalBusiness"],
         "rich_result": "Business details, star ratings in search results",
     },
     "blog_post": {
-        "types": ["Article", "FAQPage"],
-        "rich_result": "Article rich results, FAQ accordions",
+        "types": ["Article"],
+        "rich_result": "Article rich results, AI citation signals (datePublished, author, image)",
     },
     "location": {
-        "types": ["LocalBusiness", "FAQPage"],
+        "types": ["LocalBusiness"],
         "rich_result": "Map pack appearance, address in search",
     },
     "pricing": {
-        "types": ["FAQPage"],
-        "rich_result": "FAQ accordions in search results",
+        "types": ["WebPage"],
+        "rich_result": "Page entity understanding; use HowTo if page has step-by-step instructions",
     },
     "about": {
         "types": ["Organization"],
@@ -353,11 +355,61 @@ SCHEMA_BUILDERS = {
 # Per-site-type overrides: for certain detected site types, some page types
 # need completely different schema (e.g. "detail" on a job board = JobPosting,
 # not LocalBusiness which would be factually wrong).
+# Blog/magazine/news/saas detail pages are content sections, not businesses —
+# use Article or WebPage instead of LocalBusiness.
+def _build_article_or_webpage(d, p):
+    """For non-local-biz detail pages (e.g. /magazine/may-2026/): use Article or WebPage."""
+    title = p.get("title", "") or p.get("h1_text", "")
+    desc  = p.get("meta_desc", "")
+    if p.get("word_count", 0) > 200:
+        return {
+            "@context": "https://schema.org",
+            "@type": "Article",
+            "headline": title or "{PAGE_TITLE}",
+            "description": desc or "{PAGE_DESCRIPTION}",
+            "url": p.get("url", f"https://{d}/"),
+            "datePublished": "{DATE_PUBLISHED_ISO}",
+            "dateModified": "{DATE_MODIFIED_ISO}",
+            "author": {"@type": "Person", "name": "{AUTHOR_NAME}"},
+            "publisher": {
+                "@type": "Organization",
+                "name": "{SITE_NAME}",
+                "logo": {"@type": "ImageObject", "url": f"https://{d}/logo.png"},
+            },
+        }
+    return {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "name": title or "{PAGE_TITLE}",
+        "description": desc or "{PAGE_DESCRIPTION}",
+        "url": p.get("url", f"https://{d}/"),
+    }
+
+
 SITE_TYPE_SCHEMA_OVERRIDES = {
     "directory": {
         "detail":  lambda d, p: build_job_posting_schema(d, p),
         "listing": lambda d, p: build_job_listing_schema(d, p),
         "profile": lambda d, p: build_job_posting_schema(d, p),
+    },
+    # Blog/magazine/news: detail pages are content, not local businesses
+    "blog": {
+        "detail": _build_article_or_webpage,
+        "profile": _build_article_or_webpage,
+    },
+    "magazine": {
+        "detail": _build_article_or_webpage,
+        "profile": _build_article_or_webpage,
+    },
+    "news": {
+        "detail": _build_article_or_webpage,
+        "profile": _build_article_or_webpage,
+    },
+    "saas": {
+        "detail": lambda d, p: {"@context": "https://schema.org", "@type": "WebPage",
+                                 "name": p.get("title",""), "url": p.get("url","")},
+        "profile": lambda d, p: {"@context": "https://schema.org", "@type": "WebPage",
+                                  "name": p.get("title",""), "url": p.get("url","")},
     },
 }
 
@@ -508,8 +560,10 @@ Add both blocks to your homepage `<head>`:
             if already_done else ""
         )
 
-        # Add FAQPage to most types (but not job boards — FAQPage on a job listing is wrong)
-        include_faq = (ptype in ["listing", "detail", "profile", "location", "blog_post", "pricing"]
+        # FAQPage rich results were restricted to gov/health sites by Google (August 2023).
+        # Only include for healthcare/government site types; show a note for all others.
+        include_faq = (site_type in ("healthcare", "government", "legal")
+                       and ptype in ["listing", "detail", "profile", "location", "blog_post", "pricing"]
                        and not is_job)
 
         sections.append(f"""## {ptype.replace('_',' ').title()} Pages ({count} found)
@@ -537,7 +591,17 @@ Add this separately if the page has a FAQ section:
 ```
 
 Populate with real questions. Pull from Google Search Console "People Also Ask" queries for this page type.
-""" if include_faq else ""}
+""" if include_faq else (f"""### Note: FAQPage Not Recommended for This Site Type
+
+Google restricted FAQPage rich results to government and health sites in August 2023.
+Adding FAQPage schema to general commercial sites will be parsed but will **not** generate
+FAQ accordions in search results. Use these alternatives instead:
+
+- **HowTo** — if the page has step-by-step instructions (e.g. "How to set up X")
+- **QAPage** — for single-question answer pages
+- Focus on `Article` + `datePublished`/`dateModified` + `author` for content pages (AI citation signals)
+
+""" if ptype in ["listing", "detail", "profile", "location", "blog_post", "pricing"] and not is_job else "")}
 ---
 """)
 

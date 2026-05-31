@@ -89,10 +89,26 @@ class GSCConnector:
         if creds and creds.expired and creds.refresh_token:
             # Refresh using plain requests session
             import google.auth.transport.requests as ga_requests
-            creds.refresh(ga_requests.Request(session=requests.Session()))
-            with open(cache, "wb") as f:
-                pickle.dump(creds, f)
-            return creds.token
+            try:
+                creds.refresh(ga_requests.Request(session=requests.Session()))
+                with open(cache, "wb") as f:
+                    pickle.dump(creds, f)
+                return creds.token
+            except Exception as refresh_err:
+                err_str = str(refresh_err).lower()
+                if "invalid_client" in err_str or "invalid_grant" in err_str:
+                    # Stale token — delete cache so next run prompts fresh auth
+                    try:
+                        cache.unlink()
+                    except Exception:
+                        pass
+                    raise ValueError(
+                        "GSC OAuth token expired and cannot be refreshed (invalid_client). "
+                        "Re-authenticate: delete credentials/gsc_token.pkl and re-run with --gsc "
+                        "to trigger a fresh browser login, or download a new OAuth client secret "
+                        "from Google Cloud Console → APIs & Services → Credentials."
+                    ) from refresh_err
+                raise
 
         # No valid cache — run browser flow
         if not self._cs_file:

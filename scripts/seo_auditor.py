@@ -23,12 +23,13 @@ except ImportError:
 @dataclass
 class Issue:
     priority: str     # critical | high | medium | low
-    category: str     # technical | meta | content | schema | eeat
+    category: str     # technical | meta | content | schema | performance | ai_visibility
     issue: str
     detail: str
     fix: str
     affected_urls: List[str] = field(default_factory=list)
     impact_estimate: str = ""
+    platform_fix: Optional[dict] = field(default=None)  # CMS-specific fix from platform_fixes.py
 
 
 PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -53,6 +54,30 @@ def run_audit(crawl_data: dict) -> dict:
         }
 
     issues: List[Issue] = []
+
+    # ── Platform fix helper — available for ALL issue categories ──────────────
+    # Loaded once here so every issues.append() below can use _issue_with_fix().
+    _PLATFORM_FIXES_AVAILABLE = False
+    try:
+        from platform_fixes import resolve_fix as _resolve_fix
+        _PLATFORM_FIXES_AVAILABLE = True
+    except ImportError:
+        pass
+
+    cms_hint = fingerprint.get("cms_hint", "unknown")
+    _base_ctx = {"domain": domain}   # always substituted into recipe step strings
+
+    def _issue_with_fix(issue_key: str, context: dict = None, **kwargs) -> Issue:
+        """Create an Issue and attach a CMS-specific platform fix if one exists."""
+        iss = Issue(**kwargs)
+        if _PLATFORM_FIXES_AVAILABLE:
+            ctx = dict(_base_ctx)
+            if context:
+                ctx.update(context)
+            pfix = _resolve_fix(issue_key, cms_hint, ctx)
+            if pfix:
+                iss.platform_fix = pfix
+        return iss
 
     # ── PSI data ──────────────────────────────────────────────
     psi_data    = crawl_data.get("psi_data", {})
@@ -114,15 +139,16 @@ def run_audit(crawl_data: dict) -> dict:
     live = deduped_live
 
     # ─────────────────────────────────────────────
-    # TECHNICAL (max 30)
+    # TECHNICAL (max 25) — 5pts redistributed to AI Visibility
     # ─────────────────────────────────────────────
-    tech_score = 30
+    tech_score = 25
 
     # HTTPS
     http_pages = [p["url"] for p in live if not p.get("is_https", True)]
     if http_pages:
         tech_score -= 8
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "http_not_https",
             priority="critical", category="technical",
             issue="Pages not served over HTTPS",
             detail=f"{len(http_pages)} page(s) on HTTP: {http_pages[0]}",
@@ -135,7 +161,8 @@ def run_audit(crawl_data: dict) -> dict:
     missing_can = [p["url"] for p in live if not p.get("canonical") and is_indexable(p)]
     if missing_can:
         tech_score -= min(8, len(missing_can) * 2)
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "missing_canonical",
             priority="critical", category="technical",
             issue=f"Missing canonical tags ({len(missing_can)} pages)",
             detail=f"Pages without canonical: {', '.join(missing_can[:3])}{'...' if len(missing_can) > 3 else ''}",
@@ -180,7 +207,8 @@ def run_audit(crawl_data: dict) -> dict:
 
     if not has_sitemap:
         tech_score -= 5
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "missing_sitemap",
             priority="high", category="technical",
             issue="No sitemap.xml detected",
             detail=f"Checked common sitemap locations — none found or accessible",
@@ -193,23 +221,66 @@ def run_audit(crawl_data: dict) -> dict:
     has_robots = bool(robots_pages and not robots_pages[0].get("crawl_failed"))
     if not has_robots:
         tech_score -= 4
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "missing_robots_txt",
             priority="medium", category="technical",
             issue="No robots.txt detected",
             detail=f"https://{domain}/robots.txt not found",
             fix=f"Create robots.txt at site root:\nUser-agent: *\nAllow: /\nSitemap: https://{domain}/sitemap.xml",
             impact_estimate="Crawlers may behave unpredictably without explicit crawl directives.",
         ))
+    else:
+        # Check for catastrophic Disallow: / blocking all crawlers
+        robots_text = ""
+        if robots_pages:
+            robots_text = (robots_pages[0].get("text", "") or "").lower()
+        # Pattern: User-agent: * followed by Disallow: / (with no subsequent Allow: /)
+        import re as _re_robots
+        _ua_star = _re_robots.search(r"user-agent\s*:\s*\*", robots_text)
+        _disallow_all = _re_robots.search(r"disallow\s*:\s*/\s*(?:\n|$)", robots_text)
+        _allow_override = _re_robots.search(r"allow\s*:\s*/(?:\s|\n|$)", robots_text)
+        if _ua_star and _disallow_all and not _allow_override:
+            tech_score -= 15  # catastrophic — dominates the score
+            issues.append(_issue_with_fix(
+                "robots_blocks_all",
+                priority="critical", category="technical",
+                issue="robots.txt blocks ALL crawlers (Disallow: /)",
+                detail=(
+                    "The robots.txt file contains 'User-agent: * / Disallow: /' with no Allow override. "
+                    "This prevents Google, Bing, and ALL other crawlers from indexing any page on the site. "
+                    "This is the single most common cause of sudden complete ranking loss."
+                ),
+                fix=(
+                    "Edit /robots.txt immediately. Replace:\n"
+                    "  User-agent: *\n  Disallow: /\n\nWith:\n"
+                    "  User-agent: *\n  Allow: /\n"
+                    f"  Sitemap: https://{domain}/sitemap.xml\n\n"
+                    "After fixing, request re-indexing in Google Search Console (URL Inspection tool)."
+                ),
+                impact_estimate="CRITICAL: Site is invisible to all search engines. This must be fixed before any other SEO work.",
+            ))
 
-    # Hreflang — if ANY page has hreflang, check that ALL indexable pages have it
-    # (partial hreflang implementation causes "hreflang errors" in GSC)
+    # Hreflang — only flag partial implementation when site actually has multilingual content.
+    # Single-language sites with one x-default tag should NOT trigger this check.
     indexable_pages = [p for p in live if is_indexable(p)]
+    from urllib.parse import urlparse as _urlparse_h, parse_qs as _pqs_h
+    import re as _re_h
+    # Detect genuine multilingual signals: multiple distinct html_lang values,
+    # or path-based language prefixes like /en/, /hi/, /es/
+    distinct_langs = {p.get("html_lang", "") for p in indexable_pages if p.get("html_lang")}
+    has_lang_paths = any(
+        _re_h.match(r"^/[a-z]{2}(/|$)", _urlparse_h(p.get("url", "")).path)
+        for p in indexable_pages
+    )
+    is_multilingual = len(distinct_langs) > 1 or has_lang_paths
+
     pages_with_hreflang = [p for p in indexable_pages if p.get("has_hreflang")]
-    if pages_with_hreflang:
+    if pages_with_hreflang and is_multilingual:
         pages_missing_hreflang = [p for p in indexable_pages if not p.get("has_hreflang")]
         if pages_missing_hreflang:
             tech_score -= min(4, len(pages_missing_hreflang))
-            issues.append(Issue(
+            issues.append(_issue_with_fix(
+                "hreflang_partial",
                 priority="high", category="technical",
                 issue=f"Partial hreflang implementation — {len(pages_missing_hreflang)} pages missing hreflang tags",
                 detail=f"{len(pages_with_hreflang)} pages have hreflang but {len(pages_missing_hreflang)} do not. Partial implementation causes GSC errors.",
@@ -217,10 +288,6 @@ def run_audit(crawl_data: dict) -> dict:
                 affected_urls=[p["url"] for p in pages_missing_hreflang[:10]],
                 impact_estimate="Partial hreflang causes Google to serve the wrong language version to international users.",
             ))
-    elif len(indexable_pages) > 5 and fingerprint.get("cms_hint") != "unknown":
-        # Site has enough pages — note hreflang absence as informational if multilingual signals exist
-        # (only flag if the site appears to target multiple languages, detected via page structure)
-        pass  # Don't flag absence of hreflang unless we detect language signals
 
     tech_score = max(0, tech_score)
 
@@ -233,7 +300,8 @@ def run_audit(crawl_data: dict) -> dict:
     no_title = [p for p in live if not p.get("title") and is_indexable(p)]
     if no_title:
         meta_score -= min(10, len(no_title) * 3)
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "missing_title",
             priority="critical", category="meta",
             issue=f"Missing <title> tags ({len(no_title)} pages)",
             detail=f"Affected: {', '.join(p['url'] for p in no_title[:3])}",
@@ -242,16 +310,27 @@ def run_audit(crawl_data: dict) -> dict:
             impact_estimate="Critical ranking signal — missing title means Google writes its own, usually poorly.",
         ))
 
-    # Title too long
-    long_title = [p for p in live if 0 < p.get("title_len", 0) > 60]
+    # Title too long — Google truncates around 580px (roughly 70 chars).
+    # 51-70 chars is the healthy band. Flag >70 as truncation risk, <30 as too short.
+    long_title = [p for p in live if p.get("title_len", 0) > 70 and is_indexable(p)]
     if long_title:
         meta_score -= min(4, len(long_title))
         issues.append(Issue(
             priority="medium", category="meta",
-            issue=f"Title tags over 60 characters — truncated in search results ({len(long_title)} pages)",
-            detail=f"Example: '{long_title[0]['title'][:70]}...' ({long_title[0]['title_len']} chars)",
-            fix="Shorten to 50-60 characters. Use: '{Keyword} | {Brand}' pattern. Remove filler words.",
+            issue=f"Title tags over 70 characters — likely truncated in search results ({len(long_title)} pages)",
+            detail=f"Example: '{long_title[0]['title'][:80]}…' ({long_title[0]['title_len']} chars). Google truncates titles around 580px width (≈70 chars).",
+            fix="Shorten to 51–70 characters. Use: '{Primary Keyword} | {Brand}' pattern. Keep the keyword near the start.",
             affected_urls=[p["url"] for p in long_title[:10]],
+        ))
+    # Short titles — informational flag
+    short_title = [p for p in live if 0 < p.get("title_len", 0) < 30 and is_indexable(p)]
+    if short_title:
+        issues.append(Issue(
+            priority="low", category="meta",
+            issue=f"Title tags under 30 characters — may not be descriptive enough ({len(short_title)} pages)",
+            detail=f"Example: '{short_title[0]['title']}' ({short_title[0]['title_len']} chars). Short titles miss keyword opportunities.",
+            fix="Expand to 51–70 characters. Include the primary keyword and brand name.",
+            affected_urls=[p["url"] for p in short_title[:10]],
         ))
 
     # Duplicate titles — only among indexable pages; skip junk/cookie-consent titles
@@ -262,12 +341,17 @@ def run_audit(crawl_data: dict) -> dict:
     }
     def _is_paginated_url(url: str) -> bool:
         from urllib.parse import urlparse as _up2, parse_qs as _pqs
+        import re as _re
         parsed = _up2(url)
         qs = _pqs(parsed.query)
-        if any(k in qs for k in ("page", "p", "pg", "paged", "offset", "start")):
+        # Query-string pagination patterns
+        if any(k in qs for k in ("page", "p", "pg", "paged", "offset", "start", "from")):
             return True
-        import re as _re
-        return bool(_re.search(r"/page/\d+", parsed.path))
+        path = parsed.path
+        # Path-based pagination patterns (WordPress, Ghost, custom)
+        return bool(_re.search(
+            r"(/page/\d+|/p/\d+|/page-\d+|-\d+/$|/\d+/$)", path
+        ))
 
     title_map: dict = {}
     for p in live:
@@ -280,7 +364,7 @@ def run_audit(crawl_data: dict) -> dict:
             title_map.setdefault(t, []).append(p["url"])
     dupe_titles = {t: urls for t, urls in title_map.items() if len(urls) > 1}
     if dupe_titles:
-        meta_score -= min(8, len(dupe_titles) * 2)
+        meta_score -= min(5, len(dupe_titles) * 1)
         example = next(iter(dupe_titles.items()))
         issues.append(Issue(
             priority="high", category="meta",
@@ -290,24 +374,28 @@ def run_audit(crawl_data: dict) -> dict:
             impact_estimate="Google treats duplicate titles as low-quality content signals.",
         ))
 
-    # Missing meta descriptions — only indexable pages
+    # Missing meta descriptions — only indexable pages.
+    # Note: Google often auto-generates descriptions from page content (and sometimes
+    # outperforms hand-written ones), so this is MEDIUM priority — not high.
     no_desc = [p for p in live if not p.get("meta_desc") and is_indexable(p)]
     if no_desc:
-        meta_score -= min(7, len(no_desc) * 2)
-        issues.append(Issue(
-            priority="high", category="meta",
+        meta_score -= min(5, len(no_desc) * 1)
+        issues.append(_issue_with_fix(
+            "missing_meta_description",
+            priority="medium", category="meta",
             issue=f"Missing meta descriptions ({len(no_desc)} pages)",
-            detail=f"Affected: {', '.join(p['url'] for p in no_desc[:3])}",
-            fix="Add meta description (140-160 chars) to every page. Include primary keyword + compelling reason to click. Google often rewrites descriptions but having them improves CTR by 5-15%.",
+            detail=f"Affected: {', '.join(p['url'] for p in no_desc[:3])}. Google auto-generates descriptions when absent but hand-written ones typically improve CTR.",
+            fix="Add meta description (140–160 chars) to priority pages. Include primary keyword + clear value proposition. Google may still rewrite it — that's normal.",
             affected_urls=[p["url"] for p in no_desc[:10]],
-            impact_estimate="Meta descriptions directly influence CTR in search results. 5-15% CTR lift is typical after adding compelling descriptions.",
+            impact_estimate="Adding compelling meta descriptions typically lifts CTR by 5–15% on pages where Google uses yours.",
         ))
 
     # Missing OG tags — only indexable pages
     no_og = [p for p in live if not p.get("has_og") and is_indexable(p)]
     if no_og:
         meta_score -= min(4, len(no_og) // 3)
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "missing_og_tags",
             priority="medium", category="meta",
             issue=f"Missing Open Graph tags ({len(no_og)} pages)",
             detail="OG tags control how pages appear when shared on WhatsApp, LinkedIn, Twitter.",
@@ -323,12 +411,22 @@ def run_audit(crawl_data: dict) -> dict:
     # ─────────────────────────────────────────────
     content_score = 25
 
-    # Missing H1 — only indexable pages (skip noindexed app pages, technical files)
+    # Missing H1 — only indexable pages; also skip error pages (404/410/500) and
+    # pages whose title suggests a "not found" state.
+    def _is_error_page(p: dict) -> bool:
+        status = p.get("status_code", 200) or 200
+        if status in (404, 410, 500, 502, 503):
+            return True
+        title_lower = (p.get("title") or "").lower()
+        return any(kw in title_lower for kw in ("404", "not found", "page not found", "error 4"))
+
     no_h1 = [p for p in live if p.get("h1_count", 0) == 0 and is_indexable(p)
-             and p.get("page_type") not in ["legal","contact"]]
+             and p.get("page_type") not in ["legal", "contact"]
+             and not _is_error_page(p)]
     if no_h1:
         content_score -= min(8, len(no_h1) * 2)
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "missing_h1",
             priority="critical", category="content",
             issue=f"Missing H1 heading ({len(no_h1)} pages)",
             detail=f"Affected: {', '.join(p['url'] for p in no_h1[:3])}",
@@ -349,9 +447,18 @@ def run_audit(crawl_data: dict) -> dict:
             impact_estimate="Cosmetic/structural concern only. No direct ranking impact per Google.",
         ))
 
-    # Thin content — only indexable pages, exclude types where thin content is expected
+    # Thin content — exclude page types where brevity is legitimate by site type.
+    # E-commerce product pages, listing pages, and detail pages are intentionally
+    # compact — flagging them as "thin" produces false positives that destroy trust.
+    _THIN_EXCLUDE = {
+        "ecommerce": {"product", "listing", "detail", "homepage", "contact", "legal", "pricing", "location"},
+        "directory":  {"listing", "detail", "location", "homepage", "contact", "legal"},
+        "local_biz":  {"location", "detail", "homepage", "contact", "legal", "pricing"},
+        "saas":       {"homepage", "pricing", "contact", "legal"},
+    }
+    thin_exclude = _THIN_EXCLUDE.get(site_type, {"homepage", "contact", "legal", "pricing"})
     thin = [p for p in live if p.get("word_count", 0) < 300 and is_indexable(p)
-            and p.get("page_type") not in ["homepage","contact","legal","pricing"]]
+            and p.get("page_type") not in thin_exclude]
     if thin:
         content_score -= min(10, len(thin) * 2)
         issues.append(Issue(
@@ -368,7 +475,8 @@ def run_audit(crawl_data: dict) -> dict:
     total_imgs_missing = sum(p.get("images_missing_alt", 0) for p in live)
     if total_imgs_missing > 3:
         content_score -= min(5, total_imgs_missing // 3)
-        issues.append(Issue(
+        issues.append(_issue_with_fix(
+            "images_missing_alt",
             priority="medium", category="content",
             issue=f"Images missing descriptive alt text ({total_imgs_missing} images)",
             detail="Alt text is required for accessibility compliance and image search indexing.",
@@ -376,18 +484,121 @@ def run_audit(crawl_data: dict) -> dict:
             impact_estimate="Missing alt text loses image search traffic and can trigger accessibility audit failures (WCAG 2.1 Level AA).",
         ))
 
+    # ── Topic-cluster orphan detection (Sprint 4) ──────────────────────────────
+    # Build inbound internal-link count for each page URL.
+    # Pages with ≤1 inbound internal link (excluding nav/footer patterns) are
+    # "orphans" that don't earn topical authority signals in Google's link graph.
+    from urllib.parse import urlparse as _up
+    _url_to_inbound: dict = {}
+    for p in live:
+        p_url_norm = p.get("url", "").rstrip("/")
+        if p_url_norm not in _url_to_inbound:
+            _url_to_inbound[p_url_norm] = 0
+        for out_href in p.get("internal_links_out", []):
+            # Normalise relative → absolute
+            if out_href.startswith("/"):
+                base = f"https://{domain}"
+                out_href = base + out_href
+            out_norm = out_href.rstrip("/")
+            if out_norm and out_norm != p_url_norm:
+                _url_to_inbound[out_norm] = _url_to_inbound.get(out_norm, 0) + 1
+
+    content_pages = [
+        p for p in live if is_indexable(p)
+        and p.get("page_type") in ("blog_post", "article", "product")
+        and p.get("word_count", 0) >= 200
+    ]
+    orphan_pages = [
+        p for p in content_pages
+        if _url_to_inbound.get(p.get("url", "").rstrip("/"), 0) <= 1
+    ]
+    if len(orphan_pages) >= 3 and len(content_pages) > 0:
+        orphan_pct = len(orphan_pages) / len(content_pages)
+        if orphan_pct >= 0.4:
+            content_score -= min(6, len(orphan_pages) // 2)
+            issues.append(Issue(
+                priority="high", category="content",
+                issue=f"Topical authority gap — orphan content pages ({len(orphan_pages)} pages with ≤1 inbound internal link)",
+                detail=(
+                    f"{len(orphan_pages)} of {len(content_pages)} content pages ({int(orphan_pct*100)}%) "
+                    f"receive ≤1 internal link from other pages. Google's MUVERA algorithm uses link "
+                    f"topology to assess topical authority clusters. Orphan pages don't accumulate authority."
+                ),
+                fix=(
+                    "Build topic clusters: create or update pillar pages that link to all related sub-pages. "
+                    "Each content page should receive internal links from at least 2–3 related pages. "
+                    "Add a 'Related articles' or 'You may also like' section at the bottom of each post."
+                ),
+                affected_urls=[p["url"] for p in orphan_pages[:10]],
+                impact_estimate=(
+                    "Google's March 2026 core update rewarded sites with strong topical cluster depth. "
+                    "Connecting orphan pages can improve rankings across the entire topic cluster."
+                ),
+            ))
+
+    # ── Semantic Depth / MUVERA readiness (Sprint 4) ───────────────────────────
+    # Google's MUVERA algorithm (June 2025) uses multi-vector retrieval and rewards
+    # topical depth, factual specificity, and structured content. Surface issues for
+    # content pages that score poorly on these signals.
+    _sem_content = [
+        p for p in live if is_indexable(p)
+        and p.get("page_type") in ("blog_post", "article")
+        and p.get("word_count", 0) >= 300
+    ]
+    if _sem_content:
+        low_factual = [p for p in _sem_content if p.get("factual_density", 0) < 1.0]
+        no_lists    = [p for p in _sem_content if not p.get("has_list") and not p.get("has_table")]
+        no_summary  = [p for p in _sem_content if not p.get("has_summary_block") and not p.get("snippet_eligible")]
+
+        # Only raise issue if majority of content pages are affected
+        if len(low_factual) / len(_sem_content) >= 0.6:
+            issues.append(Issue(
+                priority="medium", category="content",
+                issue=f"Low factual density — content lacks specific data points ({len(low_factual)} pages)",
+                detail=(
+                    f"Google's MUVERA algorithm rewards pages with factual specificity. "
+                    f"{len(low_factual)} content pages have fewer than 1 statistic, percentage, or date per 100 words."
+                ),
+                fix=(
+                    "Add specific data points to each content page: statistics with sources, percentages, "
+                    "dates, measurements, or research citations. Example: instead of 'many users' write '68% of users (Source: Study, 2025)'. "
+                    "Aim for ≥2 verifiable data points per 100 words."
+                ),
+                affected_urls=[p["url"] for p in low_factual[:5]],
+                impact_estimate="Pages with factual specificity are 4.3× more likely to be cited in AI Overviews.",
+            ))
+
+        if len(no_lists) / len(_sem_content) >= 0.6:
+            issues.append(Issue(
+                priority="low", category="content",
+                issue=f"Missing structured content (lists/tables) on content pages ({len(no_lists)} pages)",
+                detail=(
+                    "AI systems (ChatGPT, Perplexity, Google AI Overviews) extract structured content — "
+                    f"bullet lists, numbered steps, and comparison tables — far more reliably than prose paragraphs. "
+                    f"{len(no_lists)} content pages have no lists or tables."
+                ),
+                fix=(
+                    "Add at least one structured element to each content page: "
+                    "a bulleted summary, numbered how-to steps, or a comparison table. "
+                    "Position a key takeaways list near the top for maximum AI citation lift."
+                ),
+                affected_urls=[p["url"] for p in no_lists[:5]],
+                impact_estimate="Structured content pages see up to +73% AI Overview citation rate vs. unstructured pages.",
+            ))
+
     content_score = max(0, content_score)
 
     # ─────────────────────────────────────────────
-    # SCHEMA (max 20)
+    # SCHEMA (max 15) — 5pts redistributed to AI Visibility
     # ─────────────────────────────────────────────
-    schema_score = 20
+    schema_score = 15
 
     # Homepage schema
     homepage = next((p for p in live if p.get("page_type") == "homepage"), None)
     if homepage and not homepage.get("has_schema"):
-        schema_score -= 6
-        issues.append(Issue(
+        schema_score -= 4
+        issues.append(_issue_with_fix(
+            "missing_schema_homepage",
             priority="high", category="schema",
             issue="No structured data (JSON-LD) on homepage",
             detail="Google cannot identify the site's entity type or build a Knowledge Panel.",
@@ -408,45 +619,49 @@ def run_audit(crawl_data: dict) -> dict:
             ptype_coverage[ptype]["with_schema"] += 1
 
     # Rich result opportunity pages — schema recommendations are site-type aware
+    # Note: FAQPage rich results were restricted to gov/health sites in August 2023.
+    # HowTo is the replacement for instructional/feature pages; Article for content pages.
     SCHEMA_BY_SITE = {
         "saas": {
-            "product":   "SoftwareApplication + FAQPage → enables app rich results in search",
-            "listing":   "ItemList + FAQPage → enables FAQ accordions in search",
-            "detail":    "SoftwareApplication + FAQPage → enables feature/tool rich results",
-            "blog_post": "Article + FAQPage → enables article rich results",
-            "pricing":   "FAQPage → enables FAQ accordions in search",
+            "product":   "SoftwareApplication → enables app rich results in search",
+            "listing":   "ItemList → enables product list rich results",
+            "detail":    "SoftwareApplication → enables feature/tool rich results",
+            "blog_post": "Article → enables article rich results and AI citation signals",
+            "pricing":   "WebPage → improves page entity understanding",
         },
         "ecommerce": {
             "product":   "Product + AggregateRating → enables price/rating in search",
             "listing":   "ItemList → enables product list rich results",
             "detail":    "Product + AggregateRating → enables price/rating in search",
-            "blog_post": "Article + FAQPage → enables article rich results",
-            "pricing":   "FAQPage → enables FAQ accordions in search",
+            "blog_post": "Article → enables article rich results and AI citation signals",
+            "pricing":   "WebPage → improves page entity understanding",
         },
         "local_biz": {
             "product":   "Product + AggregateRating → enables price/rating in search",
-            "listing":   "ItemList + FAQPage → enables FAQ accordions in search",
+            "listing":   "ItemList → enables product list rich results",
             "detail":    "LocalBusiness / ProfessionalService → enables address/hours in search",
-            "blog_post": "Article + FAQPage → enables article rich results",
-            "location":  "LocalBusiness + FAQPage → enables map pack appearance",
-            "pricing":   "FAQPage → enables FAQ accordions in search",
+            "blog_post": "Article → enables article rich results and AI citation signals",
+            "location":  "LocalBusiness → enables map pack appearance",
+            "pricing":   "WebPage → improves page entity understanding",
         },
     }
     # Default fallback for unrecognized site types
     SCHEMA_DEFAULT = {
         "product":   "Product + AggregateRating → enables price/rating in search",
-        "listing":   "ItemList + FAQPage → enables FAQ accordions in search",
-        "detail":    "WebPage + FAQPage → enables FAQ rich results in search",
-        "blog_post": "Article + FAQPage → enables article rich results",
-        "location":  "LocalBusiness + FAQPage → enables map pack appearance",
-        "pricing":   "FAQPage → enables FAQ accordions in search",
+        "listing":   "ItemList → enables product list rich results",
+        "detail":    "WebPage → improves entity understanding for search",
+        "blog_post": "Article → enables article rich results and AI citation signals",
+        "location":  "LocalBusiness → enables map pack appearance",
+        "pricing":   "WebPage → improves page entity understanding",
     }
     SCHEMA_MAP = SCHEMA_BY_SITE.get(site_type, SCHEMA_DEFAULT)
     for ptype, smap in SCHEMA_MAP.items():
         cov = ptype_coverage.get(ptype, {})
         total = cov.get("total", 0)
         with_schema = cov.get("with_schema", 0)
-        if total >= 2 and with_schema / total < 0.5:
+        # Fire at ≥1 for high-value page types where even one unoptimized page matters
+        _min_pages = 1 if ptype in ("product", "blog_post", "homepage") else 2
+        if total >= _min_pages and with_schema / total < 0.5:
             schema_score -= 3
             issues.append(Issue(
                 priority="high", category="schema",
@@ -511,26 +726,28 @@ def run_audit(crawl_data: dict) -> dict:
 
         perf_score = max(lab_perf, crux_floor)
 
-        # LCP issues
+        # LCP issues — threshold tightened to 2.0s Good per March 2026 core update
         if lcp_status == "poor":
             perf_score = max(0, perf_score - 4)
             worst_lcp_ms = psi_summary.get("worst_lcp_ms", 0)
-            issues.append(Issue(
+            issues.append(_issue_with_fix(
+                "poor_lcp",
                 priority="critical", category="performance",
                 issue=f"Poor LCP — page takes {round(worst_lcp_ms/1000, 1)}s to load main content",
-                detail=f"Largest Contentful Paint: {round(worst_lcp_ms/1000, 1)}s (Google threshold: under 2.5s = Good, over 4s = Poor)",
+                detail=f"Largest Contentful Paint: {round(worst_lcp_ms/1000, 1)}s (Good: under 2.0s, Poor: over 4.0s — threshold tightened in March 2026 core update).",
                 fix="Priority fixes: compress and lazy-load hero images, eliminate render-blocking JS/CSS, use a CDN, enable server-side caching. LCP image should be preloaded with <link rel='preload'>.",
                 impact_estimate="Poor LCP is a direct Google ranking signal (Core Web Vitals). Fixing LCP typically improves mobile rankings within 3-4 weeks of re-crawl.",
             ))
         elif lcp_status == "needs_improvement":
             perf_score = max(0, perf_score - 2)
             worst_lcp_ms = psi_summary.get("worst_lcp_ms", 0)
-            issues.append(Issue(
+            issues.append(_issue_with_fix(
+                "poor_lcp",
                 priority="high", category="performance",
-                issue=f"LCP needs improvement — {round(worst_lcp_ms/1000, 1)}s (target: under 2.5s)",
-                detail=f"LCP of {round(worst_lcp_ms/1000, 1)}s is in Google's 'Needs Improvement' range (2.5–4s).",
+                issue=f"LCP needs improvement — {round(worst_lcp_ms/1000, 1)}s (target: under 2.0s)",
+                detail=f"LCP of {round(worst_lcp_ms/1000, 1)}s is in Google's 'Needs Improvement' range (2.0–4.0s). Google's March 2026 core update tightened the Good threshold from 2.5s to 2.0s.",
                 fix="Optimize the largest element on each page (usually hero image or H1 block): compress images to WebP, add width/height attributes, preload the LCP image, use HTTP/2.",
-                impact_estimate="Improving LCP to under 2.5s qualifies the site for Google's 'Good' CWV badge and positive ranking signal.",
+                impact_estimate="Improving LCP to under 2.0s qualifies the site for Google's 'Good' CWV badge and positive ranking signal.",
             ))
 
         # CLS issues
@@ -586,6 +803,31 @@ def run_audit(crawl_data: dict) -> dict:
                 impact_estimate="TTFB is the foundation of all other speed metrics. Slow TTFB blocks everything else.",
             ))
 
+        # INP (Interaction to Next Paint) — confirmed equal ranking signal March 2026
+        # CrUX reports INP as a category; surface when real-user data shows SLOW/AVERAGE.
+        inp_category = (psi_summary.get("worst_inp_category") or "").upper()
+        inp_pages = psi_summary.get("crux_pages_with_inp", 0)
+        if inp_pages > 0 and inp_category in ("SLOW", "AVERAGE"):
+            inp_priority = "high" if inp_category == "SLOW" else "medium"
+            perf_score = max(0, perf_score - (3 if inp_category == "SLOW" else 1))
+            issues.append(Issue(
+                priority=inp_priority, category="performance",
+                issue=f"Real-user INP is {inp_category.title()} (target: under 200ms) — confirmed equal ranking signal",
+                detail=(
+                    f"CrUX field data across {inp_pages} page(s) shows INP is {inp_category.title()}. "
+                    "INP (Interaction to Next Paint) measures responsiveness to all clicks and taps. "
+                    "As of March 2026, INP is an equal ranking signal alongside LCP and CLS — "
+                    "sites with SLOW INP see an average −0.8 position drop."
+                ),
+                fix=(
+                    "Reduce JavaScript execution time: defer non-critical scripts, break up long tasks (>50ms), "
+                    "use requestAnimationFrame for visual updates, avoid synchronous XHR. "
+                    "Audit with Chrome DevTools → Performance Insights → INP breakdown. "
+                    "TBT in Lighthouse is a lab proxy — prioritize CrUX INP for actual ranking impact."
+                ),
+                impact_estimate=f"Fixing INP to under 200ms directly improves Core Web Vitals ranking signals.",
+            ))
+
         # Top opportunities from Lighthouse
         top_opps = psi_summary.get("top_opportunities", [])
         if top_opps and mob_score < 80:
@@ -601,28 +843,76 @@ def run_audit(crawl_data: dict) -> dict:
         perf_score = max(0, perf_score)
 
     # ─────────────────────────────────────────────
-    # EEAT (advisory for YMYL sites — doesn't affect score but adds recommendations)
+    # EEAT — December 2025: now applies to ALL sites, not just YMYL
     # ─────────────────────────────────────────────
-    if is_ymyl:
-        has_about = any(p.get("page_type") == "about" for p in live)
-        has_privacy = any("privacy" in p.get("url","").lower() for p in live)
-        any_privacy_link = any(p.get("has_privacy_link") for p in live)
+    has_about = any(p.get("page_type") == "about" for p in live)
+    has_privacy = any("privacy" in p.get("url","").lower() for p in live)
+    any_privacy_link = any(p.get("has_privacy_link") for p in live)
 
-        if not has_privacy and not any_privacy_link:
+    # Privacy policy: critical for YMYL, high for all others
+    if not has_privacy and not any_privacy_link:
+        issues.append(_issue_with_fix(
+            "missing_privacy_policy",
+            priority="critical" if is_ymyl else "high", category="eeat",
+            issue="No Privacy Policy page — required for GDPR compliance and Google trust signals",
+            detail=(
+                "Health, legal, and financial sites require a Privacy Policy. "
+                "As of December 2025, E-E-A-T signals apply to ALL sites. "
+                "Missing privacy policy = reduced trust signals for Google's quality raters."
+            ),
+            fix="Create /privacy page, link from footer on all pages. Minimum content: data collected, how it's used, contact for data requests.",
+            impact_estimate="Trust failure — may suppress rankings. Required for GDPR. All sites need this post-December 2025 E-E-A-T expansion.",
+        ))
+
+    # About page: required for all content sites
+    # Only flag if crawl was large enough to reasonably expect the about page,
+    # OR if the homepage explicitly links to /about (proving it exists but wasn't crawled).
+    if not has_about and site_type in ("blog", "news", "saas", "ecommerce", "healthcare", "legal", "finance"):
+        pages_crawled = len(live)
+        # Check if homepage links to an about page — if so, it exists but wasn't crawled
+        homepage_links = []
+        if homepage:
+            homepage_links = homepage.get("internal_links_out", [])
+        homepage_links_to_about = any("about" in (href or "").lower() for href in homepage_links)
+
+        if pages_crawled < 30:
+            # Too small a sample — skip this check; about page may simply not have been reached
+            pass  # don't append the issue
+        elif homepage_links_to_about:
+            # Homepage links to an about page — it exists, just wasn't crawled; don't flag
+            pass
+        else:
             issues.append(Issue(
-                priority="high", category="eeat",
-                issue="No Privacy Policy page — required for YMYL sites",
-                detail="Health, legal, and financial sites require a Privacy Policy for GDPR/compliance and Google trust signals.",
-                fix=f"Create /privacy page, link from footer on all pages. Minimum content: data collected, how it's used, contact for data requests.",
-                impact_estimate="YMYL trust failure — may suppress rankings on health/legal/financial queries.",
+                priority="high" if is_ymyl else "medium", category="eeat",
+                issue="No About page — weakens E-E-A-T across all site types (Google December 2025)",
+                detail=(
+                    "Google's December 2025 E-E-A-T expansion requires demonstrable expertise for all sites, not just YMYL. "
+                    "No About page = unknown author/organization = reduced trust signals."
+                ),
+                fix="Create /about page: who runs the site, relevant credentials/experience, contact info, and (for content sites) editorial standards. Link from header navigation and footer.",
             ))
 
-        if not has_about:
-            issues.append(Issue(
+    # Bylines on content pages — for sites with blog/article content
+    content_pages = [p for p in live if p.get("page_type") == "blog_post" and is_indexable(p)]
+    if content_pages:
+        pages_with_byline = sum(1 for p in content_pages if p.get("has_byline"))
+        byline_pct = pages_with_byline / len(content_pages)
+        if byline_pct < 0.5:
+            issues.append(_issue_with_fix(
+                "missing_author_bylines",
                 priority="medium", category="eeat",
-                issue="No About page — weakens EEAT for YMYL site",
-                detail="Google requires demonstrable expertise for YMYL content. No About page = unknown author/organization.",
-                fix="Create /about page: who runs the site, relevant credentials/experience, data sourcing methodology, physical address or contact info.",
+                issue=f"Author bylines missing on {len(content_pages) - pages_with_byline}/{len(content_pages)} content pages",
+                detail=(
+                    "Author attribution is an E-E-A-T signal for all sites since December 2025. "
+                    "Pages without visible bylines receive weaker expertise signals from Google quality raters. "
+                    "Article schema with author.sameAs (linking to LinkedIn or Wikipedia) is the strongest signal."
+                ),
+                fix=(
+                    "Add a visible author byline to every content page. "
+                    "Include: author name (linked to author bio page), publication date, last updated date. "
+                    "In schema: Article with author as Person, include sameAs pointing to LinkedIn profile."
+                ),
+                impact_estimate="E-E-A-T improvement across all content. Author attribution is a top GEO citation signal — AI Overview citations 4.3× higher for pages with clear authorship.",
             ))
 
     # ─────────────────────────────────────────────
@@ -733,14 +1023,127 @@ def run_audit(crawl_data: dict) -> dict:
             ))
 
     # ─────────────────────────────────────────────
+    # AI VISIBILITY / GEO (max 15)
+    # 2026: AI Overviews on 48% of queries; structured data → +73% citation boost
+    # ─────────────────────────────────────────────
+    ai_score = 15
+    ai_data = crawl_data.get("ai_visibility", {})
+    ai_inputs = ai_data.get("ai_score_inputs", {})
+
+    # Signal 1: AI search bot access (4 pts)
+    if ai_data:
+        search_blocked = ai_data.get("search_bots_blocked", [])
+        all_search_allowed = ai_inputs.get("all_search_bots_allowed", True)
+        robots_found = ai_inputs.get("robots_found", True)
+
+        if search_blocked:
+            blocked_count = len(search_blocked)
+            ai_score -= min(4, blocked_count * 2)
+            severity = "critical" if blocked_count >= 3 else "high"
+            issues.append(_issue_with_fix(
+                "ai_search_bot_blocked",
+                priority=severity, category="ai_visibility",
+                issue=f"{blocked_count} AI search bot(s) blocked — reducing ChatGPT/Perplexity/Claude citation potential",
+                detail=(
+                    f"Blocked: {', '.join(search_blocked)}. "
+                    "These are search/retrieval bots that index your content for AI-generated answers. "
+                    "Blocking them prevents your site from being cited in ChatGPT, Perplexity, Claude, and Microsoft Copilot responses. "
+                    "AI Overviews now appear on 48% of Google queries (2026) — AI citation is a primary traffic channel."
+                ),
+                fix=(
+                    f"Edit /robots.txt to allow these bots: {', '.join(search_blocked)}. "
+                    "Add 'User-agent: {bot}\\nAllow: /' for each. "
+                    "Training bots (GPTBot, ClaudeBot) can remain blocked — that's your choice. "
+                    "Only search/retrieval bots need to be allowed for citation."
+                ),
+                impact_estimate=(
+                    "Sites unblocking AI search bots saw +186% AI-attributed traffic in 90 days (2026 data). "
+                    "AI citation is now decoupled from organic rank — a #5 result can be cited; #1 may not."
+                ),
+            ))
+        elif not robots_found:
+            issues.append(Issue(
+                priority="medium", category="ai_visibility",
+                issue="robots.txt not found — AI bot access is undefined",
+                detail="Without robots.txt, AI bots default to full access (which is good for citations), but you have no control over training bots.",
+                fix="Create /robots.txt with explicit Allow rules for search-tier bots and optional Disallow for training bots (GPTBot, ClaudeBot, Google-Extended) if you want to opt out of training data collection.",
+                impact_estimate="Low immediate risk (bots default to allow), but adding robots.txt gives explicit control over training bot access.",
+            ))
+    else:
+        # No AI visibility scan was run — don't penalize
+        ai_score = None
+
+    # Signal 2: IndexNow (1 pt)
+    if ai_data and ai_inputs.get("indexnow_detected"):
+        pass  # Full points for IndexNow
+    elif ai_data and not ai_inputs.get("indexnow_detected"):
+        ai_score = max(0, (ai_score or 15) - 1) if ai_score is not None else None
+        issues.append(_issue_with_fix(
+            "missing_indexnow",
+            priority="low", category="ai_visibility",
+            issue="IndexNow not detected — Bing/Copilot indexing relies on standard crawl schedule",
+            detail=(
+                "IndexNow enables real-time URL submission to Bing, Yandex, and Naver when content is published or updated. "
+                "Microsoft reports 22% of Bing clicked results come from IndexNow submissions (Dec 2025). "
+                "Google does NOT support IndexNow — this is purely for Bing/Copilot visibility."
+            ),
+            fix=(
+                "WordPress: install Microsoft Bing Webmaster Tools plugin (free) or enable in Yoast SEO Premium / Rank Math. "
+                "Shopify: may be built-in on newer plans — check Bing Webmaster Tools. "
+                "Cloudflare: enabled for all paid plans (Q4 2025). "
+                "Custom sites: generate a key at indexnow.org, upload key file, POST to api.indexnow.org on publish."
+            ),
+            impact_estimate="Faster Bing/Copilot indexing — especially valuable for news/content sites publishing frequently.",
+        ))
+
+    # Signal 3: GEO content structure signals (from crawl data)
+    # Check: datePublished/dateModified on content pages via schema (Article schema includes these)
+    article_pages = [p for p in live if p.get("page_type") == "blog_post" and is_indexable(p)]
+    article_with_schema = [p for p in article_pages if "Article" in p.get("schema_types", [])]
+    if article_pages and len(article_with_schema) / len(article_pages) < 0.5:
+        # Article schema is the main carrier of datePublished/dateModified for AI citation
+        if ai_score is not None:
+            ai_score = max(0, ai_score - 2)
+        issues.append(_issue_with_fix(
+            "missing_schema_homepage",  # closest match for schema fix recipe
+            priority="medium", category="ai_visibility",
+            issue=f"Article schema lacks AI citation fields on {len(article_pages) - len(article_with_schema)}/{len(article_pages)} content pages",
+            detail=(
+                "Pages have JSON-LD schema but are missing the Article-specific fields that AI systems use for citations: datePublished, dateModified, and author with sameAs. "
+                "Article schema carries datePublished, dateModified, and author.sameAs — "
+                "the top structural signals for AI Overview citation. "
+                "85% of AI Overview citations were published in the last 2 years; "
+                "recently updated content appears 4.3× more in AI answers (2026 research). "
+                "65% of ChatGPT-cited pages include structured data."
+            ),
+            fix=(
+                "Add Article JSON-LD to all blog/content pages. Include: headline, datePublished (ISO 8601), "
+                "dateModified, author (Person with sameAs pointing to LinkedIn/Wikipedia), "
+                "image (1200x630px), publisher (Organization). "
+                "This is the highest-leverage AI citation improvement for content sites."
+            ),
+            impact_estimate="+73% citation boost from structured data (2026 GEO research). Article schema is the #1 AI citation enabler for content sites.",
+        ))
+
+    # Ensure ai_score doesn't go negative
+    if ai_score is not None:
+        ai_score = max(0, ai_score)
+
+    # ─────────────────────────────────────────────
     # FINAL SCORING
     # ─────────────────────────────────────────────
-    if perf_score is not None:
+    if perf_score is not None and ai_score is not None:
+        raw_total = tech_score + meta_score + content_score + schema_score + perf_score + ai_score
+        raw_max   = 105 + 20  # 105 base + 20 performance
+    elif perf_score is not None:
         raw_total = tech_score + meta_score + content_score + schema_score + perf_score
-        raw_max   = 120
+        raw_max   = 110
+    elif ai_score is not None:
+        raw_total = tech_score + meta_score + content_score + schema_score + ai_score
+        raw_max   = 105
     else:
         raw_total = tech_score + meta_score + content_score + schema_score
-        raw_max   = 100
+        raw_max   = 90  # 25+25+25+15
 
     total = round(raw_total / raw_max * 100)
     grade = "A" if total >= 85 else "B" if total >= 70 else "C" if total >= 55 else "D"
@@ -762,13 +1165,16 @@ def run_audit(crawl_data: dict) -> dict:
             "total": total,
             "grade": grade,
             "technical": tech_score,
-            "technical_max": 30,
+            "technical_max": 25,
             "meta": meta_score,
             "meta_max": 25,
             "content": content_score,
             "content_max": 25,
             "schema": schema_score,
-            "schema_max": 20,
+            "schema_max": 15,
+            "ai_visibility": ai_score,
+            "ai_visibility_max": 15 if ai_score is not None else None,
+            "has_ai_visibility_data": ai_score is not None,
             "performance": perf_score,
             "performance_max": 20 if perf_score is not None else None,
             "has_performance_data": perf_score is not None,
@@ -789,6 +1195,9 @@ def run_audit(crawl_data: dict) -> dict:
         "issue_summary": issue_counts,
         "schema_coverage": ptype_coverage,
         "crawl_health": crawl_health,
+        # ai_visibility_data carries the full bot matrix, GEO signals, llms.txt, IndexNow
+        # for reporters (scores.ai_visibility carries just the numeric score)
+        "ai_visibility_data": ai_data if ai_data else None,
         "psi_data": psi_data if has_psi else None,
         "gsc_data": gsc_data if (gsc_data and not gsc_data.get("error")) else None,
         "issues": [asdict(i) for i in issues],

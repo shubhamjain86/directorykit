@@ -22,6 +22,13 @@ from datetime import datetime
 # HELPERS
 # ─────────────────────────────────────────────────────────────
 
+def _fmt_psi(value, suffix: str = "/100") -> str:
+    """Format a PSI numeric value for display; returns 'N/A' when None."""
+    if value is None:
+        return "N/A"
+    return f"{value}{suffix}"
+
+
 def _trunc(url: str, n: int = 60) -> str:
     """Truncate URL for display in tables."""
     if len(url) <= n:
@@ -104,6 +111,7 @@ def _format_date(ts: str) -> str:
 # ─────────────────────────────────────────────────────────────
 
 def _section_header(audit_data: dict) -> str:
+    import os as _os
     domain    = audit_data.get("domain", "unknown")
     scores    = audit_data.get("scores", {})
     stats     = audit_data.get("stats", {})
@@ -111,9 +119,10 @@ def _section_header(audit_data: dict) -> str:
     total     = scores.get("total", "N/A")
     grade     = scores.get("grade", "?")
     pages_crawled = stats.get("pages_crawled", 0)
+    brand_name = _os.environ.get("BRAND_NAME", "DirectoryKit")
 
     lines = [
-        f"# SEO Audit Report: {domain}",
+        f"# {brand_name} — SEO Audit Report: {domain}",
         f"**Score:** {total}/100 · **Grade:** {grade} · **Audited:** {ts} · **Pages crawled:** {pages_crawled}",
         "",
         "> This file is optimized for AI-assisted implementation. See \"How to use\" below.",
@@ -135,19 +144,20 @@ Paste this file into Claude, ChatGPT, or Cursor and use prompts like:
 def _section_score_summary(audit_data: dict) -> str:
     scores = audit_data.get("scores", {})
     cats = [
-        ("Technical",    scores.get("technical"),    scores.get("technical_max",    30)),
-        ("Meta",         scores.get("meta"),          scores.get("meta_max",         25)),
-        ("Content",      scores.get("content"),       scores.get("content_max",      25)),
-        ("Schema",       scores.get("schema"),        scores.get("schema_max",       20)),
-        ("Performance",  scores.get("performance"),   scores.get("performance_max",  20)),
+        ("Technical",      scores.get("technical"),      scores.get("technical_max",      25)),
+        ("Meta",           scores.get("meta"),            scores.get("meta_max",           25)),
+        ("Content",        scores.get("content"),         scores.get("content_max",        25)),
+        ("Schema",         scores.get("schema"),          scores.get("schema_max",         15)),
+        ("AI Visibility",  scores.get("ai_visibility"),   scores.get("ai_visibility_max",  15)),
+        ("Performance",    scores.get("performance"),     scores.get("performance_max",    20)),
     ]
 
     rows = []
     for cat, score, mx in cats:
-        if score is None and cat == "Performance":
-            rows.append([cat, "N/A", str(mx), "⚪ Not measured"])
+        if score is None and cat in ("Performance", "AI Visibility"):
+            rows.append([cat, "N/A", str(mx) if mx else "—", "⚪ Not measured"])
         elif score is None:
-            rows.append([cat, "N/A", str(mx), "⚪ N/A"])
+            rows.append([cat, "N/A", str(mx) if mx else "—", "⚪ N/A"])
         else:
             rows.append([cat, f"{score}/{mx}", str(mx), _score_status(score, mx)])
 
@@ -216,6 +226,34 @@ def _section_issues(audit_data: dict) -> str:
         else:
             lines.append("**Affected pages:** Site-wide")
 
+        # CMS-specific fix block
+        platform_fix = issue.get("platform_fix")
+        if platform_fix:
+            cms = platform_fix.get("cms", "unknown")
+            diff = platform_fix.get("difficulty", "")
+            steps = platform_fix.get("steps", [])
+            workaround = platform_fix.get("workaround", "")
+            limitation = platform_fix.get("limitation_note", "")
+            _diff_emoji = {"easy": "🟢", "medium": "🟡", "hard": "🔴", "blocked": "⛔"}.get(diff, "")
+            lines.append(f"\n**Fix in {cms}** {_diff_emoji} _{diff.title()}_")
+            if limitation:
+                lines.append(f"> ⚠️ {limitation}")
+            if steps:
+                for step in steps:
+                    lines.append(f"1. {step}" if steps.index(step) == 0 else f"{steps.index(step) + 1}. {step}")
+            if workaround:
+                lines.append(f"*Workaround: {workaround}*")
+
+        # Claude Haiku copy-paste fix block
+        claude_fix = issue.get("claude_fix")
+        if claude_fix and not claude_fix.get("error"):
+            fix_text = claude_fix.get("fix_text", "")
+            fix_type = claude_fix.get("fix_type", "prose")
+            eta = claude_fix.get("estimated_minutes")
+            eta_str = f" · ⏱ {eta} min" if eta else ""
+            lines.append(f"\n**✦ Claude Fix** _{fix_type.title()}{eta_str}_")
+            lines.append(fix_text)
+
         lines.append("")
 
     return "\n".join(lines)
@@ -232,11 +270,11 @@ def _section_page_speed(audit_data: dict) -> str:
     if not results:
         return ""
 
-    avg_mob  = summary.get("avg_mobile_score", "N/A")
-    avg_desk = summary.get("avg_desktop_score", "N/A")
+    avg_mob  = summary.get("avg_mobile_score")
+    avg_desk = summary.get("avg_desktop_score")
 
     lines = ["## Page Speed (Core Web Vitals)"]
-    lines.append(f"**Average Mobile Score:** {avg_mob}/100 · **Average Desktop Score:** {avg_desk}/100\n")
+    lines.append(f"**Average Mobile Score:** {_fmt_psi(avg_mob)} · **Average Desktop Score:** {_fmt_psi(avg_desk)}\n")
 
     # Group results by URL, pairing mobile and desktop
     url_data: dict[str, dict] = {}
@@ -254,8 +292,8 @@ def _section_page_speed(audit_data: dict) -> str:
         mob  = strategies.get("mobile", {})
         desk = strategies.get("desktop", {})
 
-        mob_score  = mob.get("performance_score", "N/A")
-        desk_score = desk.get("performance_score", "N/A")
+        mob_score  = _fmt_psi(mob.get("performance_score"))
+        desk_score = _fmt_psi(desk.get("performance_score"))
         lcp_display = mob.get("lcp_display", "N/A")
         cls_display = mob.get("cls_display", "N/A")
         tbt_display = mob.get("tbt_display", "N/A")
@@ -296,7 +334,7 @@ def _section_page_speed(audit_data: dict) -> str:
     cwv_lines = []
     if worst_lcp_status:
         lcp_ms = summary.get("worst_lcp_ms", 0)
-        cwv_lines.append(f"- **Worst LCP:** {round(lcp_ms/1000,1)}s {_cwv_emoji(worst_lcp_status)} {_cwv_label(worst_lcp_status)} (target: <2.5s)")
+        cwv_lines.append(f"- **Worst LCP:** {round(lcp_ms/1000,1)}s {_cwv_emoji(worst_lcp_status)} {_cwv_label(worst_lcp_status)} (target: <2.0s)")
     if worst_cls_status:
         cls_val = summary.get("worst_cls", 0)
         cwv_lines.append(f"- **Worst CLS:** {round(cls_val,3)} {_cwv_emoji(worst_cls_status)} {_cwv_label(worst_cls_status)} (target: <0.1)")
@@ -526,16 +564,116 @@ def _section_technical_signals(audit_data: dict) -> str:
     schema_status = "✅" if pages_with_schema >= pages_crawled * 0.8 else ("⚠️" if pages_with_schema > 0 else "❌")
     lines.append(f"- **Schema markup:** {pages_with_schema}/{pages_crawled} pages {schema_status}")
 
+    # PageSpeed Insights scores — show with caveat when partial data
+    psi = audit_data.get("psi_data") or audit_data.get("crawl_data", {}).get("psi_data")
+    if psi:
+        psi_summary = psi.get("summary", {})
+        mob = psi_summary.get("avg_mobile_score")
+        desk = psi_summary.get("avg_desktop_score")
+        results = psi.get("results", [])
+        n_attempted = len(psi.get("pages_tested", [])) if psi.get("pages_tested") else len(set(r.get("url") for r in results if r))
+        mob_ok  = sum(1 for r in results if r and r.get("strategy") == "mobile"  and r.get("performance_score") is not None)
+        desk_ok = sum(1 for r in results if r and r.get("strategy") == "desktop" and r.get("performance_score") is not None)
+        caveat  = f" *(based on {mob_ok}/{n_attempted} pages — {n_attempted - mob_ok} timed out)*" if mob_ok < n_attempted else ""
+        mob_str  = _fmt_psi(mob) if mob is not None else "N/A"
+        desk_str = _fmt_psi(desk) if desk is not None else "N/A"
+        mob_icon  = "✅" if mob  and mob  >= 90 else ("⚠️" if mob  and mob  >= 50 else "❌")
+        desk_icon = "✅" if desk and desk >= 90 else ("⚠️" if desk and desk >= 50 else "❌")
+        lines.append(f"- **PageSpeed (Mobile):** {mob_icon} {mob_str}{caveat}")
+        lines.append(f"- **PageSpeed (Desktop):** {desk_icon} {desk_str}")
+        lcp = psi_summary.get("worst_lcp_ms")
+        if lcp:
+            lcp_s = round(lcp / 1000, 1)
+            lcp_icon = "✅" if lcp < 2000 else ("⚠️" if lcp < 4000 else "❌")
+            lines.append(f"- **Worst LCP:** {lcp_icon} {lcp_s}s")
+
     lines.append("")
     return "\n".join(lines)
 
 
+def _section_ai_visibility(audit_data: dict) -> str:
+    """Render the AI Visibility / GEO section from ai_visibility data in crawl_data."""
+    # ai_visibility_data is the full detailed scan result (bot matrix, GEO signals etc.)
+    # scores.ai_visibility is just the numeric score — check both
+    ai_data = (
+        audit_data.get("ai_visibility_data")
+        or audit_data.get("ai_visibility")
+        or audit_data.get("crawl_data", {}).get("ai_visibility")
+    )
+    scores = audit_data.get("scores", {})
+    ai_score = scores.get("ai_visibility")
+    ai_max = scores.get("ai_visibility_max", 15)
+
+    if not ai_data and ai_score is None:
+        return ""
+
+    lines = ["## AI Visibility & GEO (Generative Engine Optimization)"]
+    lines.append(
+        "> **2026 context:** AI Overviews appear on 48% of Google queries. "
+        "Structured-data pages get cited 73% more often. AI citation is decoupled from organic rank — "
+        "a #5 result can be cited; #1 may not be.\n"
+    )
+
+    if ai_score is not None:
+        status = "✅" if ai_score >= 12 else ("⚠️" if ai_score >= 7 else "❌")
+        lines.append(f"**AI Visibility Score: {ai_score}/{ai_max}** {status}\n")
+
+    if not ai_data:
+        lines.append("*AI Visibility scan was not run for this audit.*\n")
+        return "\n".join(lines)
+
+    # ── Bot access matrix ───────────────────────────────────────
+    lines.append("### AI Bot Access Matrix\n")
+    bot_matrix = ai_data.get("bot_matrix", [])
+    if bot_matrix:
+        _tier_labels = {"search": "Search/Retrieval", "user_fetch": "User-Fetch", "training": "Training"}
+        _access_icons = {"allowed": "✅ Allowed", "blocked": "❌ Blocked", "unknown": "⚪ Unknown"}
+        _rec_labels = {"ALLOW": "Must allow for citations", "OWNER_CHOICE": "Your choice"}
+
+        headers = ["Bot", "Operator", "Tier", "Status", "Recommendation"]
+        rows = []
+        for b in bot_matrix:
+            rows.append([
+                b["agent"],
+                b["label"],
+                _tier_labels.get(b["tier"], b["tier"]),
+                _access_icons.get(b["access"], b["access"]),
+                _rec_labels.get(b["rec"], b["rec"]),
+            ])
+        lines.append(_md_table(headers, rows))
+
+    # Perplexity stealth note
+    caveat = ai_data.get("stealth_caveat")
+    if caveat:
+        lines.append(f"\n> ⚠️ **{caveat}**\n")
+
+    # ── llms.txt ────────────────────────────────────────────────
+    llms = ai_data.get("llms_txt", {})
+    present = llms.get("present", False)
+    lines.append(f"\n### llms.txt\n")
+    lines.append(f"**Status:** {'✅ Present' if present else '⚪ Not found'}")
+    lines.append(f"_{llms.get('note', '')}_\n")
+
+    # ── IndexNow ────────────────────────────────────────────────
+    indexnow = ai_data.get("indexnow", {})
+    detected = indexnow.get("detected", False)
+    lines.append(f"### IndexNow (Bing/Copilot Indexing)\n")
+    lines.append(f"**Status:** {'✅ Detected' if detected else '❌ Not detected'}")
+    lines.append(f"_{indexnow.get('note', '')}_\n")
+
+    lines.append("---")
+    return "\n".join(lines)
+
+
 def _section_footer(audit_data: dict) -> str:
-    domain = audit_data.get("domain", "unknown")
-    ts     = _format_date(audit_data.get("audit_timestamp", ""))
+    import os as _os
+    domain     = audit_data.get("domain", "unknown")
+    ts         = _format_date(audit_data.get("audit_timestamp", ""))
+    brand_name = _os.environ.get("BRAND_NAME", "DirectoryKit")
+    brand_url  = _os.environ.get("BRAND_FOOTER", "directorykit.io")
     return (
         "---\n"
-        f"*Generated by SEO Audit Platform · jobs.bluecardhacks.com · {ts}*\n"
+        f"*Generated by {brand_name} · {brand_url} · {domain} · {ts}*\n"
         f"*To re-audit: `python3 scripts/audit_pipeline.py https://{domain} --max-pages 100 --psi-pages 20`*"
     )
 
@@ -557,6 +695,7 @@ def build_md_report(audit_data: dict, output_path: str) -> str:
         _section_score_summary(audit_data),
         "",
         _section_issues(audit_data),
+        _section_ai_visibility(audit_data),
         _section_page_speed(audit_data),
         _section_gsc(audit_data),
         _section_schema(audit_data),

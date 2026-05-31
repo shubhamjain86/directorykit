@@ -16,12 +16,14 @@ except ImportError:
 
 PSI_API_BASE = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
 
-# CWV thresholds (Google's official values)
-LCP_GOOD = 2500       # ms
+# CWV thresholds (Google's official values — updated March 2026 core update)
+LCP_GOOD = 2000       # ms — tightened from 2500ms in March 2026 core update
 LCP_POOR = 4000
+INP_GOOD = 200        # ms — Interaction to Next Paint; equal ranking signal as of March 2026
+INP_POOR = 500
 CLS_GOOD = 0.1
 CLS_POOR = 0.25
-TBT_GOOD = 200        # ms — Total Blocking Time (Lighthouse proxy for INP)
+TBT_GOOD = 200        # ms — Total Blocking Time (Lighthouse lab proxy for INP)
 TBT_POOR = 600
 TTFB_GOOD = 800       # ms
 TTFB_POOR = 1800
@@ -55,10 +57,22 @@ def fetch_psi(url: str, api_key: str = None, strategy: str = "mobile") -> dict:
         params["key"] = api_key
 
     try:
-        # (connect_timeout, read_timeout) — explicit connect limit prevents TCP SYN hangs
-        resp = _requests.get(PSI_API_BASE, params=params, timeout=(10, 60))
+        # (connect_timeout, read_timeout) — 90s read gives Lighthouse enough time
+        # for genuinely slow pages; some pages still time out if server is very slow
+        resp = _requests.get(PSI_API_BASE, params=params, timeout=(10, 90))
         if resp.status_code != 200:
-            return {"url": url, "strategy": strategy, "error": f"HTTP {resp.status_code}: {resp.text[:200]}", "performance_score": None}
+            # Parse Lighthouse error code for cleaner message (e.g. FAILED_DOCUMENT_REQUEST)
+            try:
+                err_body = resp.json()
+                lh_err = (
+                    err_body.get("lighthouseResult", {}).get("runtimeError", {}).get("code")
+                    or err_body.get("error", {}).get("message", "")
+                    or resp.text[:120]
+                )
+            except Exception:
+                lh_err = resp.text[:120]
+            return {"url": url, "strategy": strategy,
+                    "error": f"PSI {resp.status_code}: {lh_err}", "performance_score": None}
 
         data = resp.json()
         lh = data.get("lighthouseResult", {})
@@ -257,14 +271,17 @@ def run_psi_audit(pages: list, api_key: str = None, all_pages: bool = False, max
         for strategy in ("mobile", "desktop"):
             short = (url[:55] + "…") if len(url) > 55 else url
             print(f"      [{i+1}/{len(urls)}] [{strategy:7}] {short}")
-            # Retry once on error, then skip
+            # Retry once on transient errors (timeout, 400 Lighthouse errors, 500s)
             result = fetch_psi(url, api_key=key or None, strategy=strategy)
-            if result.get("error") and "timeout" in str(result.get("error", "")).lower():
-                print(f"      ⚠ Timeout on {short} — retrying once...")
-                time.sleep(2)
+            _err = result.get("error", "")
+            _retryable = _err and any(x in _err.lower() for x in ("timeout", "psi 400", "psi 5", "failed_document"))
+            if _retryable:
+                print(f"      ⚠ Transient error on {short} [{strategy}] — retrying in 3s...")
+                time.sleep(3)
                 result = fetch_psi(url, api_key=key or None, strategy=strategy)
             if result.get("error"):
-                print(f"      ✗ Skipping {short} [{strategy}]: {result['error'][:80]}")
+                _disp_err = result["error"][:90]
+                print(f"      ✗ Skipping {short} [{strategy}]: {_disp_err}")
             results.append(result)
             if not (url == urls[-1] and strategy == "desktop"):
                 time.sleep(delay)
@@ -313,6 +330,16 @@ def run_psi_audit(pages: list, api_key: str = None, all_pages: bool = False, max
         if field_counts[crux_overall] == 0:
             crux_overall = None
 
+    # ── INP (Interaction to Next Paint) — equal ranking signal since March 2026 ──
+    # CrUX returns INP as a category string ("FAST"/"SLOW"/"AVERAGE"), not ms values.
+    # We aggregate worst-case category across all pages that have field INP data.
+    inp_categories = [r.get("field_inp") for r in mobile_ok if r.get("field_inp")]
+    _inp_rank = {"FAST": 0, "AVERAGE": 1, "SLOW": 2}
+    worst_inp_category = None
+    crux_pages_with_inp = len(inp_categories)
+    if inp_categories:
+        worst_inp_category = max(inp_categories, key=lambda c: _inp_rank.get((c or "").upper(), -1))
+
     return {
         "results":       results,
         "pages_tested":  urls,
@@ -329,9 +356,12 @@ def run_psi_audit(pages: list, api_key: str = None, all_pages: bool = False, max
             "worst_ttfb_status":   _cwv_status(worst_ttfb, TTFB_GOOD, TTFB_POOR),
             "top_opportunities":   [{"title": t, "total_savings_ms": s} for t, s in top_opps],
             # CrUX real-user field data aggregates
-            "crux_overall":        crux_overall,   # "FAST" | "AVERAGE" | "SLOW" | None
+            "crux_overall":        crux_overall,       # "FAST" | "AVERAGE" | "SLOW" | None
             "crux_field_counts":   field_counts,
             "crux_pages_measured": pages_with_field,
+            # INP field data — equal ranking signal as of March 2026
+            "worst_inp_category":       worst_inp_category,   # "FAST"|"AVERAGE"|"SLOW"|None
+            "crux_pages_with_inp":      crux_pages_with_inp,
         },
     }
 

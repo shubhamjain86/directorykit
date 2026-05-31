@@ -78,8 +78,17 @@ def fetch_fallback(url: str) -> dict:
 
 
 def extract_text(html: str) -> str:
-    """Strip HTML tags to get approximate word content."""
+    """Strip HTML tags to get approximate word content.
+    Prefers <main> or <article> over full body to avoid nav/footer inflation (B19).
+    """
     soup = BeautifulSoup(html, "html.parser")
+    # Try semantic content containers first
+    container = soup.find("main") or soup.find("article")
+    if container:
+        for tag in container(["script", "style", "nav", "footer", "header"]):
+            tag.decompose()
+        return " ".join(container.get_text(separator=" ").split())
+    # Fallback: strip noise from full body
     for tag in soup(["script", "style", "nav", "footer", "header"]):
         tag.decompose()
     return " ".join(soup.get_text(separator=" ").split())
@@ -172,11 +181,15 @@ def extract_page_signals(url: str, html: str, text: str) -> dict:
     has_charset = bool(soup.find("meta", charset=True) or
                        soup.find("meta", attrs={"http-equiv": re.compile(r"content-type", re.I)}))
 
-    # Images
+    # Images — only flag alt attribute that is completely absent, or filled with
+    # meaningless placeholder text. alt="" is the W3C-correct marker for decorative
+    # images and must NOT be flagged as missing.
     all_imgs = soup.find_all("img")
+    _PLACEHOLDER_ALTS = {"image", "img", "photo", "picture", "untitled", "graphic"}
     imgs_missing_alt = sum(
         1 for img in all_imgs
-        if img.get("alt", "").strip() in ["", "image", "img", "photo", "picture"]
+        if "alt" not in img.attrs
+        or img.get("alt", "").strip().lower() in _PLACEHOLDER_ALTS
     )
 
     # Internal links
@@ -213,6 +226,121 @@ def extract_page_signals(url: str, html: str, text: str) -> dict:
             hreflang_tags.append(hl)
     has_hreflang = len(hreflang_tags) > 0
 
+    # html[lang] attribute — extracted here for hreflang multilingual gating
+    html_tag = soup.find("html")
+    html_lang = html_tag.get("lang", "") if html_tag else ""
+
+    # ── E-E-A-T signals (2026 — now applies to ALL sites, not just YMYL) ──────
+    # Byline / author attribution
+    has_byline = bool(
+        soup.find(attrs={"rel": "author"})
+        or soup.find(class_=re.compile(r"byline|author", re.I))
+        or soup.find("meta", attrs={"name": re.compile(r"^author$", re.I)})
+        or soup.find(attrs={"itemprop": "author"})
+    )
+    # Author schema (Person with sameAs = authoritative identity)
+    has_author_person_schema = any(
+        t in ("Person", "Author") for t in schema_types
+    )
+    # dateModified visible — evergreen content should be updated
+    date_modified = ""
+    for meta_dm in soup.find_all("meta", attrs={"property": re.compile(r"article:modified_time", re.I)}):
+        date_modified = meta_dm.get("content", "")
+        break
+    if not date_modified:
+        for time_tag in soup.find_all("time", attrs={"itemprop": re.compile(r"dateModified", re.I)}):
+            date_modified = time_tag.get("datetime", "")
+            break
+    has_date_modified = bool(date_modified)
+    # datePublished
+    date_published = ""
+    for meta_dp in soup.find_all("meta", attrs={"property": re.compile(r"article:published_time", re.I)}):
+        date_published = meta_dp.get("content", "")
+        break
+    if not date_published:
+        for time_tag in soup.find_all("time", attrs={"itemprop": re.compile(r"datePublished", re.I)}):
+            date_published = time_tag.get("datetime", "")
+            break
+    has_date_published = bool(date_published)
+    # Outbound citation density — links to authoritative domains
+    _AUTHORITY_DOMAINS = re.compile(
+        r'\.(gov|edu|org)\b|wikipedia\.org|pubmed\.ncbi\.nlm\.nih\.gov|'
+        r'reuters\.com|apnews\.com|bbc\.com|nytimes\.com|theguardian\.com', re.I
+    )
+    outbound_authority_links = sum(
+        1 for href in external_links
+        if _AUTHORITY_DOMAINS.search(href)
+    )
+
+    # ── MUVERA / Semantic Depth signals (Sprint 4) ─────────────────────────────
+    # Google's MUVERA algorithm (June 2025) rewards topical depth, factual
+    # specificity, and semantic entity coverage. These signals proxy for that.
+
+    # Factual density: numbers, dates, percentages per 100 words
+    _fact_patterns = re.compile(
+        r'\b\d{1,3}(?:,\d{3})*(?:\.\d+)?%|\b\d{4}\b|\b\d+\s*(?:million|billion|thousand)\b'
+        r'|\b\d+\s*(?:ms|px|kb|mb|gb|mph|kg|km|mi)\b',
+        re.I
+    )
+    factual_count = len(_fact_patterns.findall(text)) if text else 0
+    factual_density = round(factual_count / (word_count / 100), 2) if word_count >= 50 else 0.0
+
+    # Heading frequency: h2 headings per 100 words (healthy ≥ 0.4)
+    heading_frequency = round(len(h2_tags) / (word_count / 100), 2) if word_count >= 50 else 0.0
+
+    # List / table presence in content area
+    content_area = soup.find("main") or soup.find("article") or soup.find("body")
+    has_list = bool(content_area and (content_area.find("ul") or content_area.find("ol"))) if content_area else False
+    has_table = bool(content_area and content_area.find("table")) if content_area else False
+
+    # Snippet-eligible: H2 as question + direct-answer paragraph immediately after (≤70 words)
+    snippet_eligible = False
+    if content_area:
+        for h2 in (content_area.find_all("h2") or []):
+            h2_txt = h2.get_text(" ", strip=True)
+            if "?" in h2_txt or h2_txt.lower().startswith(("what", "how", "why", "when", "is ", "can ", "does ", "do ")):
+                next_p = h2.find_next_sibling("p")
+                if next_p:
+                    p_words = len(next_p.get_text(" ", strip=True).split())
+                    if 30 <= p_words <= 80:
+                        snippet_eligible = True
+                        break
+
+    # Summary / TL;DR block present
+    has_summary_block = bool(
+        soup.find(class_=re.compile(r"summary|tldr|key.takeaways?|at.a.glance|highlights?", re.I))
+        or soup.find(id=re.compile(r"summary|tldr|key.takeaways?", re.I))
+    )
+
+    # Semantic HTML completeness
+    has_main_tag    = bool(soup.find("main"))
+    has_article_tag = bool(soup.find("article"))
+
+    # ── CMS detection signals (from HTML source — not from page URLs) ──────────
+    # meta[name=generator] is the most reliable CMS signal
+    cms_signals: list[str] = []
+    gen_tag = soup.find("meta", attrs={"name": re.compile(r"^generator$", re.I)})
+    gen_content = (gen_tag.get("content", "") if gen_tag else "").lower()
+    # Scan link/script src and href for asset path fingerprints
+    asset_paths = " ".join(
+        tag.get("src", "") + " " + tag.get("href", "")
+        for tag in soup.find_all(["script", "link"])
+    )
+    if "wordpress" in gen_content or "/wp-content/" in asset_paths or "/wp-json/" in asset_paths:
+        cms_signals.append("WordPress")
+    elif "next.js" in gen_content or "_next/static" in asset_paths:
+        cms_signals.append("Next.js")
+    elif "shopify" in gen_content or "cdn.shopify.com" in asset_paths or "/collections/" in url:
+        cms_signals.append("Shopify")
+    elif "squarespace" in gen_content or "static.squarespace.com" in asset_paths:
+        cms_signals.append("Squarespace")
+    elif "wix.com" in gen_content or "static.wixstatic.com" in asset_paths:
+        cms_signals.append("Wix")
+    elif "webflow" in gen_content or "assets.website-files.com" in asset_paths:
+        cms_signals.append("Webflow")
+    elif "ghost" in gen_content or "/ghost/api/" in asset_paths:
+        cms_signals.append("Ghost")
+
     return {
         "url": url,
         "page_type": classify_page_type(url, title, text[:500]),
@@ -245,6 +373,28 @@ def extract_page_signals(url: str, html: str, text: str) -> dict:
         "is_https": is_https,
         "has_hreflang": has_hreflang,
         "hreflang_tags": hreflang_tags,
+        "html_lang": html_lang,
+        # E-E-A-T signals (2026 — applies to all sites)
+        "has_byline": has_byline,
+        "has_author_person_schema": has_author_person_schema,
+        "has_date_modified": has_date_modified,
+        "has_date_published": has_date_published,
+        "date_modified": date_modified,
+        "date_published": date_published,
+        "outbound_authority_links": outbound_authority_links,
+        # MUVERA / Semantic Depth signals
+        "factual_density": factual_density,
+        "heading_frequency": heading_frequency,
+        "has_list": has_list,
+        "has_table": has_table,
+        "snippet_eligible": snippet_eligible,
+        "has_summary_block": has_summary_block,
+        "has_main_tag": has_main_tag,
+        "has_article_tag": has_article_tag,
+        # Internal links as list (for orphan detection)
+        "internal_links_out": internal_links,
+        # CMS detection signals (aggregated in fingerprint_site)
+        "cms_signals": cms_signals,
         "crawl_failed": False,
     }
 
@@ -273,6 +423,11 @@ def classify_page_type(url: str, title: str, text: str) -> str:
         return "technical"
     if len(path.strip("/").split("/")) >= 2:
         return "detail"
+    # Single-segment slug-style path (e.g. /my-article-title) with hyphens and
+    # substantial length is almost always an article — not a generic page.
+    segments = [s for s in path.strip("/").split("/") if s]
+    if len(segments) == 1 and "-" in segments[0] and len(segments[0]) > 12:
+        return "blog_post"
     return "generic"
 
 
@@ -287,30 +442,71 @@ def fingerprint_site(pages: list, domain: str) -> dict:
         "ecommerce":  ["add to cart", "buy now", "checkout", "product", "shop"],
         "directory":  ["listings", "find a", "verified", "registered", "directory"],
         "saas":       ["free trial", "sign up", "dashboard", "integrations", "features"],
-        "blog":       ["min read", "posted by", "comments", "author"],
-        "local_biz":  ["call us", "opening hours", "book appointment", "near me"],
-        "healthcare": ["doctor", "clinic", "hospital", "patient", "appointment"],
-        "legal":      ["lawyer", "attorney", "legal advice", "practice areas"],
-        "edu":        ["course", "enroll", "certificate", "learn", "curriculum"],
+        # blog/magazine signals weighted heavier — must beat topic-keyword matches
+        "blog":       ["min read", "posted by", "comments", "author", "byline",
+                       "written by", "published by", "editorial", "journalist"],
+        "news":       ["breaking news", "reporter", "correspondent", "news desk",
+                       "press release", "bureau", "exclusive"],
+        "local_biz":  ["call us", "opening hours", "book appointment", "near me", "get directions"],
+        # YMYL types — only classify when signals are unambiguous (structural, not topic)
+        "healthcare": ["book a consultation", "find a doctor", "schedule appointment",
+                       "patient portal", "our physicians", "medical team", "clinic hours"],
+        "legal":      ["lawyer", "attorney", "legal advice", "practice areas",
+                       "free consultation", "law firm", "barrister"],
+        "finance":    ["interest rate", "mortgage", "loan calculator", "credit score",
+                       "investment portfolio", "open an account", "brokerage",
+                       "insurance premium", "sum assured", "savings account", "ifsc"],
+        "crypto":     ["blockchain", "cryptocurrency", "staking", "defi", "nft", "web3",
+                       "wallet address", "smart contract"],
+        "edu":        ["course", "enroll", "certificate", "curriculum", "syllabus", "tuition"],
     }
 
     scores = {k: sum(1 for s in v if s in all_text) for k, v in SITE_SIGNALS.items()}
+
+    # Structural blog signals (stronger than keyword matches in body text)
+    # 1. Pages with Article schema type
+    article_schema_pages = sum(
+        1 for p in pages
+        if not p.get("crawl_failed") and "Article" in p.get("schema_types", [])
+    )
+    if article_schema_pages >= 2:
+        scores["blog"] = scores.get("blog", 0) + article_schema_pages * 2
+
+    # 2. Page-type distribution — if ≥30% of crawled pages are blog_post, this is a blog/magazine
+    ok_pages = [p for p in pages if not p.get("crawl_failed")]
+    if ok_pages:
+        blog_post_ratio = sum(1 for p in ok_pages if p.get("page_type") == "blog_post") / len(ok_pages)
+        if blog_post_ratio >= 0.30:
+            scores["blog"] = scores.get("blog", 0) + round(blog_post_ratio * 10)
+
     detected_type = max(scores, key=scores.get) if any(scores.values()) else "general"
 
-    YMYL_TYPES = {"healthcare", "legal", "ecommerce"}
-    is_ymyl = detected_type in YMYL_TYPES
+    # Require at least 2 distinct YMYL signal hits before classifying as YMYL.
+    # A lifestyle magazine that mentions "appointment" or "doctor" in an article
+    # should NOT be classified as healthcare — that ruins the whole audit.
+    YMYL_TYPES = {"healthcare", "legal", "finance", "crypto"}
+    is_ymyl = (detected_type in YMYL_TYPES and scores.get(detected_type, 0) >= 2)
 
-    # Detect likely CMS from headers/patterns
-    urls = [p.get("url","") for p in pages]
+    # Detect CMS from per-page cms_signals (extracted from HTML in extract_page_signals)
+    # Also fall back to URL-pattern matching for platforms that embed signals in page URLs
     cms_hint = "unknown"
-    if any("wp-content" in u or "wp-json" in u for u in urls):
-        cms_hint = "WordPress"
-    elif any("_next" in u for u in urls):
-        cms_hint = "Next.js"
-    elif any("myshopify" in u or "/collections/" in u for u in urls):
-        cms_hint = "Shopify"
-    elif any("webflow" in u for u in urls):
-        cms_hint = "Webflow"
+    all_cms_signals = [
+        sig for p in pages if not p.get("crawl_failed")
+        for sig in p.get("cms_signals", [])
+    ]
+    if all_cms_signals:
+        # Most common CMS signal wins
+        from collections import Counter
+        cms_hint = Counter(all_cms_signals).most_common(1)[0][0]
+    else:
+        # Fallback: URL-pattern matching (catches Shopify /collections/, Webflow hosting)
+        urls = [p.get("url", "") for p in pages]
+        if any("myshopify" in u or "/collections/" in u for u in urls):
+            cms_hint = "Shopify"
+        elif any("_next" in u for u in urls):
+            cms_hint = "Next.js"
+        elif any("webflow.io" in u for u in urls):
+            cms_hint = "Webflow"
 
     # Collect all sitemap URLs that were successfully reached (added as technical pages)
     sitemap_urls_found = [
@@ -499,16 +695,36 @@ def assess_crawl_health(pages: list, seeds_attempted: int) -> dict:
             "Crawl was throttled or blocked."
         )
 
-    # Signal 3: all pages share identical titles → CAPTCHA/challenge page served
+    # Signal 3: all pages share identical titles → CAPTCHA/challenge page served.
+    # Exception: SPAs (Next.js, Nuxt, Gatsby, Vite) legitimately render a single
+    # title on initial HTML before client-side routing sets per-route titles.
+    # Detect framework signatures to avoid a false "blocked" verdict on SPAs.
     if success >= 4:
         titles = [p.get("title", "") for p in pages if not p.get("crawl_failed")]
         unique_titles = {t for t in titles if t}
         if len(unique_titles) <= 1:
-            health["status"] = "blocked"
-            health["warnings"].append(
-                "All crawled pages have identical titles — likely a CAPTCHA or "
-                "bot-challenge page was served instead of real content."
+            # Check if this is an SPA before flagging as blocked
+            all_html = " ".join(
+                p.get("title", "") + " " + p.get("meta_desc", "")
+                for p in pages if not p.get("crawl_failed")
             )
+            spa_signatures = ["__next_data__", "_next/", "nuxt", "gatsby", "__remix",
+                              "vite", "react-root", "ng-version"]
+            all_urls_text = " ".join(p.get("url", "") for p in pages)
+            is_spa = any(sig in all_html.lower() or sig in all_urls_text.lower()
+                         for sig in spa_signatures)
+            if is_spa:
+                health["warnings"].append(
+                    "Single-page app detected — all pages share the same server-rendered title. "
+                    "Ensure per-route title tags are set server-side (SSR/SSG) for Google to "
+                    "index each page with a distinct title."
+                )
+            else:
+                health["status"] = "blocked"
+                health["warnings"].append(
+                    "All crawled pages have identical titles — likely a CAPTCHA or "
+                    "bot-challenge page was served instead of real content."
+                )
 
     # Signal 4: bot-protection signatures in first page HTML
     if success >= 1 and health["status"] != "blocked":

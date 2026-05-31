@@ -9,6 +9,8 @@ Run with:
 
 import asyncio
 import glob
+import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -19,6 +21,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
+
+# Load .env file for local development (Railway injects env vars directly)
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).parent / ".env", override=False)
+except ImportError:
+    pass
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
@@ -75,6 +84,23 @@ def check_rate_limit(request: Request):
     _rate_store[ip].append(now)
 
 # ---------------------------------------------------------------------------
+# Download token security
+# Set DOWNLOAD_SECRET env var in production. A random fallback is generated
+# at startup so historical IDs are stable within a process lifetime.
+# ---------------------------------------------------------------------------
+_DOWNLOAD_SECRET: bytes = os.environ.get("DOWNLOAD_SECRET", "").encode() or secrets.token_bytes(32)
+
+
+def _stable_job_id(file_path: Path) -> str:
+    """
+    Compute a stable, unguessable job ID for a historical audit file.
+    HMAC-SHA256 of the file stem with _DOWNLOAD_SECRET → URL-safe hex.
+    Same input produces the same output as long as the secret is unchanged.
+    """
+    return hmac.new(_DOWNLOAD_SECRET, file_path.stem.encode(), hashlib.sha256).hexdigest()[:24]  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------------------
 # App setup
 # ---------------------------------------------------------------------------
 
@@ -123,6 +149,7 @@ class AuditRequest(BaseModel):
     gsc: Optional[bool] = None
     schema_export: Optional[bool] = None
     md: Optional[bool] = None         # AI-Ready Markdown export
+    claude_fixes: Optional[bool] = None  # Claude Haiku fix suggestions
 
 
 # ---------------------------------------------------------------------------
@@ -131,12 +158,18 @@ class AuditRequest(BaseModel):
 # psi_pages: 0=no PSI, 1=homepage only, 5=top 5, 20=top 20, -1=all pages
 
 TIER_CONFIG = {
-    "quick-pitch": {"max_pages": 10,  "psi_pages": 1,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Quick Pitch"},
-    "starter":     {"max_pages": 50,  "psi_pages": 0,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Starter"},
-    "standard":    {"max_pages": 50,  "psi_pages": 5,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Standard"},
-    "deep-dive":   {"max_pages": 100, "psi_pages": 20, "psi_all": False, "gsc": False, "schema": False, "md": True,  "label": "Deep Dive"},
-    "premium":     {"max_pages": 100, "psi_pages": -1, "psi_all": True,  "gsc": True,  "schema": True,  "md": True,  "label": "Premium"},
-    "custom":      {"max_pages": 50,  "psi_pages": 5,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Custom"},
+    # ── New tier names (2026 positioning) ──────────────────────────────────────
+    "snapshot":      {"max_pages": 10,  "psi_pages": 1,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Snapshot",           "snapshot": True},
+    "audit":         {"max_pages": 50,  "psi_pages": 5,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Audit"},
+    "audit-action":  {"max_pages": 100, "psi_pages": 20, "psi_all": False, "gsc": False, "schema": False, "md": True,  "label": "Audit + Action Plan", "claude_fixes": True,  "claude_model": "claude-haiku-4-5"},
+    "strategic":     {"max_pages": 200, "psi_pages": -1, "psi_all": True,  "gsc": True,  "schema": True,  "md": True,  "label": "Strategic Audit",     "claude_fixes": True,  "claude_model": "claude-sonnet-4-5"},
+    "custom":        {"max_pages": 50,  "psi_pages": 5,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Custom / Retainer"},
+    # ── Legacy aliases (backward compatibility) ─────────────────────────────────
+    "quick-pitch":   {"max_pages": 10,  "psi_pages": 1,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Snapshot",           "snapshot": True},
+    "starter":       {"max_pages": 50,  "psi_pages": 5,  "psi_all": False, "gsc": False, "schema": False, "md": False, "label": "Audit"},
+    "standard":      {"max_pages": 100, "psi_pages": 20, "psi_all": False, "gsc": False, "schema": False, "md": True,  "label": "Audit + Action Plan", "claude_fixes": True, "claude_model": "claude-haiku-4-5"},
+    "deep-dive":     {"max_pages": 100, "psi_pages": 20, "psi_all": False, "gsc": False, "schema": False, "md": True,  "label": "Audit + Action Plan", "claude_fixes": True, "claude_model": "claude-haiku-4-5"},
+    "premium":       {"max_pages": 200, "psi_pages": -1, "psi_all": True,  "gsc": True,  "schema": True,  "md": True,  "label": "Strategic Audit",     "claude_fixes": True, "claude_model": "claude-sonnet-4-5"},
 }
 
 
@@ -250,7 +283,7 @@ def _list_all_audit_jsons() -> list:
                 job_id = jid
                 break
         if not job_id:
-            job_id = f"historical_{p.stem}"
+            job_id = _stable_job_id(p)  # HMAC-based — unguessable, stable per file
 
         summary["job_id"] = job_id
 
@@ -422,11 +455,24 @@ async def start_audit(req: AuditRequest, request: Request, _=Depends(require_aut
     psi_all      = req.psi_all       if req.psi_all       is not None else tier["psi_all"]
     use_schema   = req.schema_export if req.schema_export is not None else tier.get("schema", False)
     generate_md  = req.md            if req.md            is not None else tier.get("md", False)
+    use_claude_fixes = req.claude_fixes if req.claude_fixes is not None else tier.get("claude_fixes", False)
 
-    # GSC disabled in demo/public mode — OAuth requires browser interaction
-    # with the site owner's Google account. Enable locally via ENABLE_GSC=1.
-    gsc_enabled = os.environ.get("ENABLE_GSC", "0") == "1"
-    use_gsc = (req.gsc if req.gsc is not None else tier["gsc"]) and gsc_enabled
+    # GSC: auto-enabled when local credentials exist (gsc_token.pkl or env vars).
+    # On Railway/prod without credentials, GSC_DISABLED=true prevents attempts.
+    # If enabled but the domain isn't in GSC, the pipeline silently skips it.
+    _creds_dir = BASE_DIR / "credentials"
+    _gsc_creds_available = (
+        not os.environ.get("GSC_DISABLED")
+        and (
+            (_creds_dir / "gsc_token.pkl").exists()
+            or bool(os.environ.get("GSC_SERVICE_ACCOUNT_FILE"))
+            or bool(os.environ.get("GSC_OAUTH_CLIENT_FILE"))
+            or os.environ.get("ENABLE_GSC", "0") == "1"
+        )
+    )
+    # Pipeline auto-detects credentials — no --gsc flag needed when creds exist.
+    # Only pass --gsc explicitly if forced via the request or tier wants it.
+    use_gsc = bool(req.gsc) if req.gsc is not None else (tier.get("gsc", False) and _gsc_creds_available)
 
     job_id = str(uuid.uuid4())
     domain = _domain_from_url(url)
@@ -452,11 +498,17 @@ async def start_audit(req: AuditRequest, request: Request, _=Depends(require_aut
         cmd.append("--schema")   # generates schema snippets alongside the full audit
     if generate_md:
         cmd.append("--md")
+    if use_claude_fixes:
+        cmd.append("--claude-fixes")
     if tier_key == "quick-pitch":
         cmd.append("--quick-pitch")
 
     # Propagate API keys from environment
     env = dict(os.environ)
+    # Set Claude model for fix suggestions based on tier (Haiku for Audit, Sonnet for Strategic)
+    claude_model = tier.get("claude_model", "claude-haiku-4-5")
+    if use_claude_fixes:
+        env["CLAUDE_FIXER_MODEL"] = claude_model
 
     jobs[job_id] = {
         "process": None,
@@ -632,6 +684,56 @@ async def download_file(job_id: str, file_type: str):
         filename=filename,
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+@app.delete("/job/{job_id}")
+async def delete_job(job_id: str, _=Depends(require_auth)):
+    """
+    Delete all files associated with a job (PDF, audit JSON, crawl JSON, MD report, schema).
+    Also removes the job from the in-memory registry.
+    """
+    # Ensure registry is populated for historical jobs
+    if job_id not in _download_registry:
+        _list_all_audit_jsons()
+
+    paths = _download_registry.get(job_id, {})
+    if not paths and job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    deleted = []
+    errors = []
+
+    # Delete all known files for this job
+    for file_key, file_path_str in paths.items():
+        if file_path_str:
+            p = Path(file_path_str)
+            try:
+                if p.exists():
+                    p.unlink()
+                    deleted.append(p.name)
+            except Exception as e:
+                errors.append(f"{p.name}: {e}")
+
+    # Also clean up from live job store
+    if job_id in jobs:
+        job = jobs[job_id]
+        # Kill subprocess if still running
+        proc = job.get("process")
+        if proc and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+        del jobs[job_id]
+
+    # Remove from download registry
+    _download_registry.pop(job_id, None)
+
+    return {
+        "deleted": deleted,
+        "errors": errors,
+        "job_id": job_id,
+    }
 
 
 @app.get("/job/{job_id}/status")

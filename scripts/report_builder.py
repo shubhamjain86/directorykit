@@ -340,7 +340,7 @@ REPORT_HTML = r"""<!DOCTYPE html>
 {# ═══════════════════════════ COVER PAGE ═══════════════════════════ #}
 <div class="cover-page">
   <div class="cover-top">
-    <div class="cover-brand">SEO Audit Report</div>
+    <div class="cover-brand">{{ brand_name }} · SEO Audit Report</div>
     <table class="cover-stats-table" style="margin-bottom: 20px;">
       <tr>
         <td style="vertical-align:top; width:70%;">
@@ -388,7 +388,8 @@ REPORT_HTML = r"""<!DOCTYPE html>
 
     {# Category score bars on cover #}
     <div style="margin-top: 20px;">
-      {% for cat, max_val, color in [('technical','30','#3b82f6'),('meta','25','#8b5cf6'),('content','25','#f59e0b'),('schema','20','#10b981')] + ([('performance','20','#f97316')] if audit.scores.has_performance_data else []) %}
+      {% for cat, max_val, color in [('technical','25','#3b82f6'),('meta','25','#8b5cf6'),('content','25','#f59e0b'),('schema','15','#10b981'),('ai_visibility','15','#06b6d4')] + ([('performance','20','#f97316')] if audit.scores.has_performance_data else []) %}
+      {% if audit.scores[cat] is not none %}
       {% set val = audit.scores[cat] %}
       {% set pct = (val / max_val|int * 100) | int %}
       <table class="score-table" style="margin-bottom: 6px;">
@@ -402,6 +403,7 @@ REPORT_HTML = r"""<!DOCTYPE html>
           <td class="score-val" style="color:white;">{{ val }}/{{ max_val }}</td>
         </tr>
       </table>
+      {% endif %}
       {% endfor %}
     </div>
   </div>
@@ -437,7 +439,8 @@ REPORT_HTML = r"""<!DOCTYPE html>
         </div>
       </td>
       <td style="vertical-align:middle;">
-        {% for cat, max_val, color in [('technical','30','#3b82f6'),('meta','25','#8b5cf6'),('content','25','#f59e0b'),('schema','20','#10b981')] + ([('performance','20','#f97316')] if audit.scores.has_performance_data else []) %}
+        {% for cat, max_val, color in [('technical','25','#3b82f6'),('meta','25','#8b5cf6'),('content','25','#f59e0b'),('schema','15','#10b981'),('ai_visibility','15','#06b6d4')] + ([('performance','20','#f97316')] if audit.scores.has_performance_data else []) %}
+      {% if audit.scores[cat] is not none %}
         {% set val = audit.scores[cat] %}
         {% set pct = (val / max_val|int * 100) | int %}
         <table class="score-table" style="margin-bottom: 5px;">
@@ -451,6 +454,7 @@ REPORT_HTML = r"""<!DOCTYPE html>
             <td class="score-val">{{ val }}/{{ max_val }}</td>
           </tr>
         </table>
+        {% endif %}
         {% endfor %}
       </td>
     </tr>
@@ -581,17 +585,17 @@ REPORT_HTML = r"""<!DOCTYPE html>
     <div class="eyebrow">Deep Dive — Technical SEO</div>
     <h1 style="font-size:18px;">Technical Health</h1>
     <div class="subtitle">
-      Score: {{ audit.scores.technical }}/30
+      Score: {{ audit.scores.technical }}/25
       &nbsp;·&nbsp;
-      {% set tech_pct = (audit.scores.technical / 30 * 100) | int %}
+      {% set tech_pct = (audit.scores.technical / 25 * 100) | int %}
       {% if tech_pct >= 80 %}Strong{% elif tech_pct >= 50 %}Needs work{% else %}Critical attention required{% endif %}
     </div>
   </div>
 
-  {% set tech_pct = (audit.scores.technical / 30 * 100) | int %}
+  {% set tech_pct = (audit.scores.technical / 25 * 100) | int %}
   <div class="cat-banner" style="background:{% if tech_pct >= 80 %}#f0fdf4{% elif tech_pct >= 50 %}#fffbeb{% else %}#fff1f2{% endif %}; border-left: 4px solid {% if tech_pct >= 80 %}#16a34a{% elif tech_pct >= 50 %}#f59e0b{% else %}#e11d48{% endif %};">
     <div class="cat-banner-title" style="color:{% if tech_pct >= 80 %}#166534{% elif tech_pct >= 50 %}#92400e{% else %}#9f1239{% endif %};">
-      Technical SEO: {{ audit.scores.technical }}/30 ({{ tech_pct }}%)
+      Technical SEO: {{ audit.scores.technical }}/25 ({{ tech_pct }}%)
     </div>
     <div class="cat-banner-sub" style="color:{% if tech_pct >= 80 %}#166534{% elif tech_pct >= 50 %}#92400e{% else %}#9f1239{% endif %};">
       Technical SEO covers crawlability, indexability, HTTPS, canonicalization, mobile readiness, and sitemap/robots.txt.
@@ -751,12 +755,12 @@ REPORT_HTML = r"""<!DOCTYPE html>
     <div class="eyebrow">Deep Dive — Structured Data</div>
     <h1 style="font-size:18px;">Schema &amp; Structured Data</h1>
     <div class="subtitle">
-      Score: {{ audit.scores.schema }}/20
+      Score: {{ audit.scores.schema }}/15
       &nbsp;·&nbsp; {{ audit.stats.pages_with_schema }}/{{ audit.stats.pages_crawled }} pages have schema markup
     </div>
   </div>
 
-  {% set schema_pct = (audit.scores.schema / 20 * 100) | int %}
+  {% set schema_pct = (audit.scores.schema / 15 * 100) | int %}
   <div class="cat-banner" style="background:#f0fdf4; border-left: 4px solid #10b981;">
     <div class="cat-banner-title" style="color:#166534;">
       What Schema Markup Does for Rankings
@@ -851,7 +855,123 @@ REPORT_HTML = r"""<!DOCTYPE html>
 </div>
 
 
-{# ═══════════════════════════ PAGE 7: PAGE SPEED ═══════════════════════════ #}
+{# ═══════════ PAGE 7: AI VISIBILITY / GEO ═══════════════════════════════ #}
+{% if audit.ai_visibility_data or audit.scores.has_ai_visibility_data %}
+{% set ai = audit.ai_visibility_data or {} %}
+{% set ai_score = audit.scores.ai_visibility %}
+{% set ai_max = audit.scores.ai_visibility_max or 15 %}
+<div class="page">
+  <div class="section-header">
+    <div class="eyebrow">Deep Dive — AI Visibility</div>
+    <h1 style="font-size:18px;">AI Visibility &amp; GEO (Generative Engine Optimization)</h1>
+    <div class="subtitle">2026: AI Overviews appear on 48% of queries · Structured-data pages cited 73% more</div>
+  </div>
+
+  {# Score badge #}
+  {% set ai_color = '#16a34a' if ai_score and ai_score >= 12 else ('#d97706' if ai_score and ai_score >= 7 else '#dc2626') %}
+  <div class="cat-banner" style="background:{% if ai_score and ai_score >= 12 %}#f0fdf4{% elif ai_score and ai_score >= 7 %}#fffbeb{% else %}#fff1f2{% endif %}; border-left:4px solid {{ ai_color }}; margin-bottom:16px;">
+    <div class="cat-banner-title" style="color:{{ ai_color }};">
+      AI Visibility Score: {{ ai_score if ai_score is not none else 'N/A' }}/{{ ai_max }}
+      {% if ai_score and ai_score >= 12 %} — Good{% elif ai_score and ai_score >= 7 %} — Needs Improvement{% elif ai_score %} — Critical Gaps{% endif %}
+    </div>
+    <div class="cat-banner-sub" style="font-size:10px; margin-top:4px; color:#475569;">
+      This score measures whether AI systems (ChatGPT, Perplexity, Google AI Overviews, Copilot) can access,
+      extract, and cite your content. A site can rank #1 organically but score 0/15 here — these are independent signals.
+    </div>
+  </div>
+
+  {# Bot access matrix #}
+  {% set bot_matrix = ai.get('bot_matrix', []) if ai else [] %}
+  {% if bot_matrix %}
+  <h2>AI Bot Access Matrix</h2>
+  <table class="schema-table" style="margin-bottom:16px;">
+    <thead>
+      <tr>
+        <th>Bot</th>
+        <th>Operator</th>
+        <th>Tier</th>
+        <th>Access</th>
+        <th>Recommendation</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in bot_matrix %}
+      {% set tier_label = {'search': 'Search / Retrieval', 'user_fetch': 'User Fetch', 'training': 'Training'}.get(b.tier, b.tier) %}
+      {% set access_color = '#16a34a' if b.access == 'allowed' else ('#dc2626' if b.access == 'blocked' else '#94a3b8') %}
+      {% set access_icon = '✅ Allowed' if b.access == 'allowed' else ('❌ Blocked' if b.access == 'blocked' else '⚪ Unknown') %}
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="font-weight:600; font-size:10px;">{{ b.agent }}</td>
+        <td style="font-size:10px; color:#64748b;">{{ b.label }}</td>
+        <td style="font-size:10px;">
+          <span style="padding:2px 7px; border-radius:10px; font-size:9px; font-weight:600;
+            background:{% if b.tier == 'search' %}#dbeafe{% elif b.tier == 'user_fetch' %}#dcfce7{% else %}#f3f4f6{% endif %};
+            color:{% if b.tier == 'search' %}#1d4ed8{% elif b.tier == 'user_fetch' %}#166534{% else %}#374151{% endif %};">
+            {{ tier_label }}
+          </span>
+        </td>
+        <td style="color:{{ access_color }}; font-weight:600; font-size:10px;">{{ access_icon }}</td>
+        <td style="font-size:9px; color:#475569;">{{ 'Must allow — direct citation channel' if b.rec == 'ALLOW' else 'Your choice — no direct traffic return' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% set stealth_caveat = ai.get('stealth_caveat') %}
+  {% if stealth_caveat %}
+  <div style="padding:8px 12px; background:#fffbeb; border:1px solid #fbbf24; border-radius:6px; font-size:9px; color:#92400e; margin-bottom:12px;">
+    ⚠️ <strong>Note:</strong> {{ stealth_caveat }}
+  </div>
+  {% endif %}
+  {% else %}
+  <div style="padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; color:#64748b; font-size:10px; margin-bottom:12px;">
+    Bot matrix not available — AI Visibility scan was not included in this audit run.
+  </div>
+  {% endif %}
+
+  {# GEO content signals from issues #}
+  {% set ai_issues = [] %}
+  {% for issue in audit.issues %}{% if issue.category == 'ai_visibility' %}{% set _ = ai_issues.append(issue) %}{% endif %}{% endfor %}
+  {% if ai_issues %}
+  <h2>AI Visibility Issues</h2>
+  {% for issue in ai_issues %}
+  {{ render_issue(issue) }}
+  {% endfor %}
+  {% endif %}
+
+  {# llms.txt + IndexNow status #}
+  {% set llms = ai.get('llms_txt', {}) if ai else {} %}
+  {% set indexnow = ai.get('indexnow', {}) if ai else {} %}
+  {% if llms or indexnow %}
+  <div style="display:flex; gap:12px; margin-top:14px;">
+    {% if llms %}
+    <div style="flex:1; padding:10px 12px; background:{% if llms.present %}#f0fdf4{% else %}#f8fafc{% endif %}; border:1px solid {% if llms.present %}#86efac{% else %}#e2e8f0{% endif %}; border-radius:8px;">
+      <div style="font-size:10px; font-weight:700; margin-bottom:4px;">llms.txt</div>
+      <div style="font-size:11px;">{% if llms.present %}✅ Present{% else %}⚪ Not found{% endif %}</div>
+      <div style="font-size:9px; color:#64748b; margin-top:3px;">{{ llms.note or 'No measurable SEO impact confirmed (May 2026).' }}</div>
+    </div>
+    {% endif %}
+    {% if indexnow %}
+    <div style="flex:1; padding:10px 12px; background:{% if indexnow.detected %}#f0fdf4{% else %}#fff1f2{% endif %}; border:1px solid {% if indexnow.detected %}#86efac{% else %}#fca5a5{% endif %}; border-radius:8px;">
+      <div style="font-size:10px; font-weight:700; margin-bottom:4px;">IndexNow (Bing / Copilot)</div>
+      <div style="font-size:11px;">{% if indexnow.detected %}✅ Detected{% else %}❌ Not detected{% endif %}</div>
+      <div style="font-size:9px; color:#64748b; margin-top:3px;">{{ indexnow.note or 'Enables real-time Bing/Copilot indexing on publish.' }}</div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="page-footer">
+    <table><tr>
+      <td>{{ audit.domain }} · SEO Audit Report</td>
+      <td style="text-align:center;">Confidential · {{ generated_date }}</td>
+      <td style="text-align:right;">Page 7</td>
+    </tr></table>
+  </div>
+</div>
+{% endif %}
+
+
+{# ═══════════════════════════ PAGE 8: PAGE SPEED ═══════════════════════════ #}
 {% if audit.psi_data %}
 {% set psi = audit.psi_data %}
 {% set ps = psi.summary %}
@@ -860,18 +980,18 @@ REPORT_HTML = r"""<!DOCTYPE html>
     <div class="eyebrow">Deep Dive — Page Speed</div>
     <h1 style="font-size:18px;">Core Web Vitals &amp; Performance</h1>
     <div class="subtitle">
-      Mobile: {{ ps.avg_mobile_score }}/100
-      &nbsp;·&nbsp; Desktop: {{ ps.avg_desktop_score }}/100
+      Mobile: {% if ps.avg_mobile_score is not none %}{{ ps.avg_mobile_score }}/100{% else %}N/A{% endif %}
+      &nbsp;·&nbsp; Desktop: {% if ps.avg_desktop_score is not none %}{{ ps.avg_desktop_score }}/100{% else %}N/A{% endif %}
       &nbsp;·&nbsp; {{ psi.pages_tested | length }} pages tested via Google PageSpeed Insights
     </div>
   </div>
 
   {# Banner #}
-  {% set mob = ps.avg_mobile_score %}
+  {% set mob = ps.avg_mobile_score if ps.avg_mobile_score is not none else 0 %}
   <div class="cat-banner" style="background:{% if mob >= 90 %}#f0fdf4{% elif mob >= 75 %}#fffbeb{% elif mob >= 50 %}#fef3c7{% else %}#fff1f2{% endif %}; border-left: 4px solid {% if mob >= 90 %}#16a34a{% elif mob >= 75 %}#f59e0b{% elif mob >= 50 %}#d97706{% else %}#e11d48{% endif %};">
     <div class="cat-banner-title" style="color:{% if mob >= 90 %}#166534{% elif mob >= 75 %}#92400e{% elif mob >= 50 %}#92400e{% else %}#9f1239{% endif %};">
-      Mobile Performance: {{ mob }}/100
-      &nbsp;·&nbsp; Desktop: {{ ps.avg_desktop_score }}/100
+      Mobile Performance: {% if ps.avg_mobile_score is not none %}{{ ps.avg_mobile_score }}/100{% else %}N/A{% endif %}
+      &nbsp;·&nbsp; Desktop: {% if ps.avg_desktop_score is not none %}{{ ps.avg_desktop_score }}/100{% else %}N/A{% endif %}
     </div>
     <div class="cat-banner-sub" style="color:#374151;">
       Core Web Vitals (LCP, CLS, INP) are direct Google ranking signals since 2021.
@@ -895,7 +1015,7 @@ REPORT_HTML = r"""<!DOCTYPE html>
         <div class="cwv-status" style="background:{{ cwv_color(ps.worst_lcp_status) }}20; color:{{ cwv_color(ps.worst_lcp_status) }};">
           {{ cwv_label(ps.worst_lcp_status) }}
         </div>
-        <div class="cwv-threshold">Good: &lt;2.5s</div>
+        <div class="cwv-threshold">Good: &lt;2.0s</div>
       </td>
       {# CLS #}
       <td class="cwv-cell">
@@ -1358,6 +1478,34 @@ ISSUE_CARD_MACRO = """
     {% endif %}
   </div>
   {% endif %}
+  {% if issue.platform_fix and issue.platform_fix.steps %}
+  <div style="margin-top:8px; padding:8px 10px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:5px;">
+    <div style="font-size:9.5px; font-weight:700; color:#166534; letter-spacing:.04em; margin-bottom:5px; text-transform:uppercase;">
+      Fix in {{ issue.platform_fix.cms }}
+      {%- set _d = issue.platform_fix.difficulty -%}
+      {%- if _d == 'easy' %} &nbsp;·&nbsp; Easy{%- elif _d == 'medium' %} &nbsp;·&nbsp; Medium{%- elif _d == 'hard' %} &nbsp;·&nbsp; Hard{%- elif _d == 'blocked' %} &nbsp;·&nbsp; ⚠ Platform Blocked{%- endif %}
+    </div>
+    {% if issue.platform_fix.limitation_note %}
+    <div style="font-size:9px; color:#92400e; margin-bottom:5px; font-style:italic;">⚠ {{ issue.platform_fix.limitation_note | e }}</div>
+    {% endif %}
+    {% for step in issue.platform_fix.steps %}
+    <div style="font-size:9px; color:#166534; padding:1px 0; line-height:1.5;">{{ loop.index }}. {{ step | e }}</div>
+    {% endfor %}
+    {% if issue.platform_fix.workaround %}
+    <div style="font-size:9px; color:#6b7280; margin-top:4px; font-style:italic;">Workaround: {{ issue.platform_fix.workaround | e }}</div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if issue.claude_fix and not issue.claude_fix.error %}
+  <div style="margin-top:10px; padding:10px 12px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px;">
+    <div style="font-size:10px; font-weight:700; color:#0369a1; letter-spacing:.04em; margin-bottom:6px;">
+      ✦ CLAUDE FIX
+      {% if issue.claude_fix.fix_type %} · {{ issue.claude_fix.fix_type | upper }}{% endif %}
+      {% if issue.claude_fix.estimated_minutes %} · ⏱ {{ issue.claude_fix.estimated_minutes }} min{% endif %}
+    </div>
+    <div style="font-size:10px; color:#1e3a5f; white-space:pre-wrap; font-family:monospace; line-height:1.5;">{{ issue.claude_fix.fix_text | e }}</div>
+  </div>
+  {% endif %}
 </div>
 {%- endmacro -%}
 """
@@ -1400,7 +1548,16 @@ def build_report(audit_data: dict, output_path: str):
     )
     tmpl = env.from_string(full_template)
 
+    # White-label / branding
+    brand_name   = os.environ.get("BRAND_NAME", "DirectoryKit")
+    brand_color  = os.environ.get("BRAND_PRIMARY_HEX", "#3b82f6")
+    brand_footer = os.environ.get("BRAND_FOOTER", "directorykit.io")
+
     crawl_health = audit_data.get("crawl_health", {})
+    # Inject ai_visibility_data into the audit dict so the Jinja template can access it
+    if "ai_visibility_data" not in audit_data:
+        audit_data = dict(audit_data)  # shallow copy — don't mutate caller's dict
+        audit_data["ai_visibility_data"] = None
     html_content = tmpl.render(
         audit=audit_data,
         generated_date=datetime.now().strftime("%B %d, %Y"),
@@ -1410,6 +1567,9 @@ def build_report(audit_data: dict, output_path: str):
         quick_wins=quick_wins,
         gsc_data=gsc_data,
         crawl_health=crawl_health,
+        brand_name=brand_name,
+        brand_color=brand_color,
+        brand_footer=brand_footer,
     )
 
     os.makedirs(os.path.dirname(output_path) if os.path.dirname(output_path) else ".", exist_ok=True)
@@ -1422,6 +1582,295 @@ def build_report(audit_data: dict, output_path: str):
         with open(html_path, "w") as f:
             f.write(html_content)
         print(f"[report] WeasyPrint not available — HTML saved: {html_path}")
+        output_path = html_path
+
+    return output_path
+
+
+def build_snapshot(audit_data: dict, output_path: str):
+    """
+    Render a 2-page Snapshot teaser PDF.
+    Page 1: Score gauge, grade, top 3 critical issues (names only), AI Visibility hook, CTA.
+    Page 2: Tier comparison table + positioning statement.
+    """
+    # Brand / white-label
+    brand_name    = os.environ.get("BRAND_NAME", "DirectoryKit")
+    brand_color   = os.environ.get("BRAND_PRIMARY_HEX", "#3b82f6")
+    brand_footer  = os.environ.get("BRAND_FOOTER", "directorykit.io")
+
+    scores  = audit_data.get("scores", {})
+    domain  = audit_data.get("domain", "your site")
+    issues  = audit_data.get("issues", [])
+    ic      = audit_data.get("issue_summary", {})
+
+    total_score = scores.get("total", 0)
+    grade       = scores.get("grade", "F")
+    ai_score    = scores.get("ai_visibility")
+    ai_max      = scores.get("ai_visibility_max", 15)
+
+    # Top 3 critical/high issues — names only (no fix detail)
+    top_issues = [i for i in issues if i.get("priority") in ("critical", "high")][:3]
+    if not top_issues:
+        top_issues = issues[:3]
+
+    # Grade colors
+    g_color = grade_color(grade)
+    g_bg    = grade_bg(grade)
+
+    # Gauge arc percentage
+    arc_pct = min(max(total_score, 0), 100)
+
+    # AI Visibility row
+    ai_row = ""
+    if ai_score is not None:
+        ai_color = "#16a34a" if ai_score >= 10 else ("#d97706" if ai_score >= 6 else "#dc2626")
+        ai_row = f"""
+        <tr>
+          <td style="padding:6px 12px; color:#475569; font-size:11px;">AI Visibility / GEO</td>
+          <td style="padding:6px 12px; font-weight:700; color:{ai_color}; font-size:11px; text-align:right;">{ai_score}/{ai_max}</td>
+        </tr>"""
+        ai_hook = f"""
+        <div style="margin:20px 0; padding:14px 16px; background:#f0f9ff; border-left:4px solid #0ea5e9; border-radius:6px;">
+          <div style="font-size:11px; color:#0369a1; font-weight:700; margin-bottom:4px;">AI VISIBILITY SCORE: {ai_score}/{ai_max}</div>
+          <div style="font-size:10px; color:#1e3a5f; line-height:1.5;">
+            ChatGPT, Perplexity, and Google AI Overviews appear on 48% of searches.
+            {'Your site has significant gaps in AI citation readiness.' if ai_score < 8 else 'Your site has some AI citation opportunities to capture.'}
+            The full audit shows exactly which AI bots are blocked or can&apos;t extract citable answers — and the exact fixes.
+          </div>
+        </div>"""
+    else:
+        ai_hook = ""
+
+    # Issue rows
+    priority_icons = {"critical": "🔴", "high": "🟠", "medium": "🟡"}
+    issue_rows_html = ""
+    for iss in top_issues:
+        icon = priority_icons.get(iss.get("priority", ""), "⚪")
+        issue_rows_html += f"""
+        <div style="padding:8px 12px; margin-bottom:6px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; display:flex; align-items:flex-start; gap:8px;">
+          <span style="font-size:13px; flex-shrink:0;">{icon}</span>
+          <div>
+            <div style="font-size:11px; font-weight:600; color:#0f172a;">{iss.get('issue','')}</div>
+            <div style="font-size:10px; color:#64748b; margin-top:2px;">{iss.get('category','').title()} · {iss.get('priority','').title()}</div>
+          </div>
+        </div>"""
+
+    score_rows = ""
+    for cat, max_v in [("technical", 25), ("meta", 25), ("content", 25), ("schema", 15)]:
+        v = scores.get(cat)
+        if v is not None:
+            pct = int(v / max_v * 100)
+            bar_color = "#16a34a" if pct >= 80 else ("#d97706" if pct >= 60 else "#dc2626")
+            score_rows += f"""
+            <tr>
+              <td style="padding:5px 12px; color:#475569; font-size:10px; text-transform:capitalize;">{cat}</td>
+              <td style="padding:5px 12px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <div style="width:80px; height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden;">
+                    <div style="width:{pct}%; height:100%; background:{bar_color}; border-radius:3px;"></div>
+                  </div>
+                  <span style="font-size:10px; color:#1e293b; font-weight:600;">{v}/{max_v}</span>
+                </div>
+              </td>
+            </tr>"""
+        score_rows += ai_row if cat == "schema" else ""
+
+    snapshot_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  @page {{ size: A4; margin: 0; }}
+  body {{ font-family: -apple-system, 'Inter', sans-serif; color: #0f172a; background: #fff; }}
+  .page {{ width: 210mm; min-height: 297mm; padding: 28px 32px; page-break-after: always; }}
+  .page:last-child {{ page-break-after: avoid; }}
+</style>
+</head>
+<body>
+
+<!-- PAGE 1: Score + Issues + AI hook -->
+<div class="page" style="background: #fff;">
+
+  <!-- Header -->
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; padding-bottom:14px; border-bottom:2px solid {brand_color};">
+    <div>
+      <div style="font-size:18px; font-weight:800; color:{brand_color};">{brand_name}</div>
+      <div style="font-size:11px; color:#64748b; margin-top:2px;">SEO + AI Visibility Snapshot</div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:11px; color:#64748b;">{domain}</div>
+      <div style="font-size:10px; color:#94a3b8; margin-top:1px;">{datetime.now().strftime("%B %Y")}</div>
+    </div>
+  </div>
+
+  <!-- Score gauge + grade -->
+  <div style="display:flex; align-items:center; gap:28px; margin-bottom:20px;">
+    <div style="text-align:center; flex-shrink:0;">
+      <div style="width:110px; height:110px; border-radius:50%; background:conic-gradient({g_color} {arc_pct}%, #e2e8f0 {arc_pct}%); display:flex; align-items:center; justify-content:center; position:relative;">
+        <div style="width:82px; height:82px; border-radius:50%; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+          <div style="font-size:26px; font-weight:800; color:{g_color}; line-height:1;">{total_score}</div>
+          <div style="font-size:10px; color:#94a3b8;">/ 100</div>
+        </div>
+      </div>
+      <div style="margin-top:8px; display:inline-block; padding:3px 14px; background:{g_bg}; border-radius:12px; font-size:14px; font-weight:800; color:{g_color};">Grade {grade}</div>
+    </div>
+    <div style="flex:1;">
+      <div style="font-size:15px; font-weight:700; color:#0f172a; margin-bottom:8px;">SEO Score Breakdown</div>
+      <table style="width:100%; border-collapse:collapse;">
+        {score_rows}
+      </table>
+    </div>
+  </div>
+
+  <!-- Issue summary chips -->
+  <div style="display:flex; gap:10px; margin-bottom:18px;">
+    <div style="padding:6px 14px; background:#fff1f2; border-radius:20px; font-size:11px; color:#e11d48; font-weight:600;">{ic.get('critical', 0)} Critical</div>
+    <div style="padding:6px 14px; background:#fffbeb; border-radius:20px; font-size:11px; color:#b45309; font-weight:600;">{ic.get('high', 0)} High</div>
+    <div style="padding:6px 14px; background:#eff6ff; border-radius:20px; font-size:11px; color:#1d4ed8; font-weight:600;">{ic.get('medium', 0)} Medium</div>
+  </div>
+
+  <!-- Top 3 issues (names only) -->
+  <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:10px;">Top Issues Found</div>
+  {issue_rows_html}
+
+  <!-- AI Visibility hook -->
+  {ai_hook}
+
+  <!-- CTA -->
+  <div style="margin-top:auto; padding:16px 18px; background:{brand_color}; border-radius:10px; color:#fff;">
+    <div style="font-size:13px; font-weight:700; margin-bottom:4px;">Get the full 40-page action plan</div>
+    <div style="font-size:10px; opacity:.9; line-height:1.5;">
+      This snapshot covers the top surface findings. The full audit includes every issue with step-by-step CMS-specific fixes,
+      Core Web Vitals analysis, AI bot access review, E-E-A-T assessment, and copy-paste code snippets —
+      delivered as a board-ready PDF within 24 hours.
+    </div>
+    <div style="margin-top:8px; font-size:11px; font-weight:700;">{brand_footer}</div>
+  </div>
+
+</div>
+
+<!-- PAGE 2: Tier comparison -->
+<div class="page" style="background: #f8fafc;">
+
+  <!-- Header -->
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:22px; padding-bottom:14px; border-bottom:2px solid {brand_color};">
+    <div style="font-size:16px; font-weight:800; color:{brand_color};">Audit Tiers &amp; Pricing</div>
+    <div style="font-size:10px; color:#94a3b8;">{brand_footer}</div>
+  </div>
+
+  <table style="width:100%; border-collapse:collapse; font-size:10px;">
+    <thead>
+      <tr style="background:{brand_color}; color:#fff;">
+        <th style="padding:10px 12px; text-align:left; border-radius:6px 0 0 0;">Tier</th>
+        <th style="padding:10px 12px; text-align:center;">Snapshot</th>
+        <th style="padding:10px 12px; text-align:center;">Audit</th>
+        <th style="padding:10px 12px; text-align:center; background:#2563eb;">Audit + Action Plan</th>
+        <th style="padding:10px 12px; text-align:center; border-radius:0 6px 0 0;">Strategic Audit</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="background:#fff;">
+        <td style="padding:8px 12px; color:#475569; font-weight:600;">Price</td>
+        <td style="padding:8px 12px; text-align:center; color:#16a34a; font-weight:700;">Free</td>
+        <td style="padding:8px 12px; text-align:center; font-weight:700;">₹7,500</td>
+        <td style="padding:8px 12px; text-align:center; font-weight:800; color:#2563eb; background:#eff6ff;">₹15,000</td>
+        <td style="padding:8px 12px; text-align:center; font-weight:700;">₹25,000</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:8px 12px; color:#475569;">Crawl depth</td>
+        <td style="padding:8px 12px; text-align:center;">10 pages</td>
+        <td style="padding:8px 12px; text-align:center;">50 pages</td>
+        <td style="padding:8px 12px; text-align:center; background:#eff6ff; font-weight:600;">100 pages</td>
+        <td style="padding:8px 12px; text-align:center;">200 pages</td>
+      </tr>
+      <tr style="background:#fff;">
+        <td style="padding:8px 12px; color:#475569;">Core Web Vitals</td>
+        <td style="padding:8px 12px; text-align:center;">Homepage</td>
+        <td style="padding:8px 12px; text-align:center;">Top 5 pages</td>
+        <td style="padding:8px 12px; text-align:center; background:#eff6ff; font-weight:600;">Top 20 pages</td>
+        <td style="padding:8px 12px; text-align:center;">All pages</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:8px 12px; color:#475569;">AI Visibility / GEO</td>
+        <td style="padding:8px 12px; text-align:center;">Score only</td>
+        <td style="padding:8px 12px; text-align:center;">✓ Full</td>
+        <td style="padding:8px 12px; text-align:center; background:#eff6ff; font-weight:600;">✓ Full + fixes</td>
+        <td style="padding:8px 12px; text-align:center;">✓ + competitor</td>
+      </tr>
+      <tr style="background:#fff;">
+        <td style="padding:8px 12px; color:#475569;">LLM Briefing Doc</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; background:#eff6ff; font-weight:600; color:#16a34a;">✓ Included</td>
+        <td style="padding:8px 12px; text-align:center; color:#16a34a;">✓ Included</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:8px 12px; color:#475569;">Claude copy-paste fixes</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; background:#eff6ff; font-weight:600; color:#16a34a;">Top 10 issues</td>
+        <td style="padding:8px 12px; text-align:center; color:#16a34a;">Top 10 issues</td>
+      </tr>
+      <tr style="background:#fff;">
+        <td style="padding:8px 12px; color:#475569;">GSC traffic data</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; background:#eff6ff; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; color:#16a34a;">✓ Real data</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:8px 12px; color:#475569;">Schema JSON-LD export</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; background:#eff6ff; color:#94a3b8;">—</td>
+        <td style="padding:8px 12px; text-align:center; color:#16a34a;">✓ Included</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- Positioning statement -->
+  <div style="margin-top:24px; padding:16px 18px; background:#fff; border:1px solid #e2e8f0; border-radius:10px;">
+    <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:6px;">Why {brand_name}?</div>
+    <div style="font-size:10px; color:#475569; line-height:1.6;">
+      The only SEO audit that scores your site on traditional search <em>and</em> GEO — whether ChatGPT, Claude, Gemini,
+      and Perplexity can find, extract, and cite you. Every finding includes a specific fix for your CMS — Shopify,
+      WordPress, Webflow, Wix, Squarespace, or custom code. No subscriptions, no dashboards — a board-ready PDF delivered within 24 hours.
+    </div>
+  </div>
+
+  <!-- Add-ons -->
+  <div style="margin-top:16px;">
+    <div style="font-size:11px; font-weight:700; color:#0f172a; margin-bottom:8px;">À La Carte Add-ons</div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px;">
+      <div style="padding:5px 12px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; font-size:10px; color:#475569;">Extra competitor benchmark <strong>₹3,000</strong></div>
+      <div style="padding:5px 12px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; font-size:10px; color:#475569;">Content rewrites (top 10 pages) <strong>₹5,000</strong></div>
+      <div style="padding:5px 12px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; font-size:10px; color:#475569;">30-day re-audit <strong>₹3,000</strong></div>
+      <div style="padding:5px 12px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; font-size:10px; color:#475569;">White-label / agency branding <strong>₹5,000</strong></div>
+      <div style="padding:5px 12px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; font-size:10px; color:#475569;">Live walkthrough call (60 min) <strong>₹5,000</strong></div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div style="margin-top:20px; text-align:center; font-size:9px; color:#94a3b8;">
+    {brand_name} · {brand_footer} · Generated {datetime.now().strftime("%B %d, %Y")}
+  </div>
+
+</div>
+
+</body>
+</html>"""
+
+    os.makedirs(os.path.dirname(output_path) if os.path.dirname(output_path) else ".", exist_ok=True)
+
+    if WEASYPRINT_AVAILABLE:
+        WPHtml(string=snapshot_html).write_pdf(output_path)
+        print(f"[snapshot] PDF saved: {output_path}")
+    else:
+        html_path = output_path.replace(".pdf", ".html")
+        with open(html_path, "w") as f:
+            f.write(snapshot_html)
+        print(f"[snapshot] WeasyPrint not available — HTML saved: {html_path}")
         output_path = html_path
 
     return output_path
