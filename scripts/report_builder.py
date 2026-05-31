@@ -340,7 +340,7 @@ REPORT_HTML = r"""<!DOCTYPE html>
 {# ═══════════════════════════ COVER PAGE ═══════════════════════════ #}
 <div class="cover-page">
   <div class="cover-top">
-    <div class="cover-brand">{{ brand_name }} · SEO Audit Report</div>
+    <div class="cover-brand">{% if brand_logo_html %}{{ brand_logo_html }}{% else %}{{ brand_name }}{% endif %} · SEO Audit Report</div>
     <table class="cover-stats-table" style="margin-bottom: 20px;">
       <tr>
         <td style="vertical-align:top; width:70%;">
@@ -1552,6 +1552,14 @@ def build_report(audit_data: dict, output_path: str):
     brand_name   = os.environ.get("BRAND_NAME", "DirectoryKit")
     brand_color  = os.environ.get("BRAND_PRIMARY_HEX", "#3b82f6")
     brand_footer = os.environ.get("BRAND_FOOTER", "directorykit.io")
+    _logo_path   = os.environ.get("BRAND_LOGO_PATH", "")
+    brand_logo_html = ""
+    if _logo_path and os.path.isfile(_logo_path):
+        import base64, mimetypes
+        mime = mimetypes.guess_type(_logo_path)[0] or "image/png"
+        with open(_logo_path, "rb") as _f:
+            b64 = base64.b64encode(_f.read()).decode()
+        brand_logo_html = f'<img src="data:{mime};base64,{b64}" style="height:32px; max-width:140px; object-fit:contain;" alt="{brand_name} logo">'
 
     crawl_health = audit_data.get("crawl_health", {})
     # Inject ai_visibility_data into the audit dict so the Jinja template can access it
@@ -1570,6 +1578,7 @@ def build_report(audit_data: dict, output_path: str):
         brand_name=brand_name,
         brand_color=brand_color,
         brand_footer=brand_footer,
+        brand_logo_html=brand_logo_html,
     )
 
     os.makedirs(os.path.dirname(output_path) if os.path.dirname(output_path) else ".", exist_ok=True)
@@ -1597,6 +1606,15 @@ def build_snapshot(audit_data: dict, output_path: str):
     brand_name    = os.environ.get("BRAND_NAME", "DirectoryKit")
     brand_color   = os.environ.get("BRAND_PRIMARY_HEX", "#3b82f6")
     brand_footer  = os.environ.get("BRAND_FOOTER", "directorykit.io")
+    _logo_path    = os.environ.get("BRAND_LOGO_PATH", "")
+    brand_logo_html = ""
+    if _logo_path and os.path.isfile(_logo_path):
+        import base64, mimetypes
+        mime = mimetypes.guess_type(_logo_path)[0] or "image/png"
+        with open(_logo_path, "rb") as _f:
+            b64 = base64.b64encode(_f.read()).decode()
+        brand_logo_html = f'<img src="data:{mime};base64,{b64}" style="height:28px; max-width:120px; object-fit:contain;" alt="{brand_name} logo">'
+    brand_display = brand_logo_html if brand_logo_html else f'<span style="font-size:18px; font-weight:800; color:{brand_color};">{brand_name}</span>'
 
     scores  = audit_data.get("scores", {})
     domain  = audit_data.get("domain", "your site")
@@ -1695,7 +1713,7 @@ def build_snapshot(audit_data: dict, output_path: str):
   <!-- Header -->
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; padding-bottom:14px; border-bottom:2px solid {brand_color};">
     <div>
-      <div style="font-size:18px; font-weight:800; color:{brand_color};">{brand_name}</div>
+      {brand_display}
       <div style="font-size:11px; color:#64748b; margin-top:2px;">SEO + AI Visibility Snapshot</div>
     </div>
     <div style="text-align:right;">

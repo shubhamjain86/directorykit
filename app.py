@@ -500,7 +500,7 @@ async def start_audit(req: AuditRequest, request: Request, _=Depends(require_aut
         cmd.append("--md")
     if use_claude_fixes:
         cmd.append("--claude-fixes")
-    if tier_key == "quick-pitch":
+    if tier.get("snapshot") or tier_key in ("quick-pitch", "snapshot"):
         cmd.append("--quick-pitch")
 
     # Propagate API keys from environment

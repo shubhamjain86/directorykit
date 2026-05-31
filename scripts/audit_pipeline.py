@@ -476,8 +476,8 @@ Examples:
         """
     )
     parser.add_argument("url", help="URL to audit (e.g. https://example.com)")
-    parser.add_argument("--mode", choices=["full", "quick", "schema-only"], default="full",
-                        help="full=PDF report, quick=terminal summary, schema-only=schema snippets")
+    parser.add_argument("--mode", choices=["full", "quick", "schema-only", "snapshot"], default="full",
+                        help="full=PDF report, quick=terminal summary, schema-only=schema snippets, snapshot=2-page teaser PDF")
     parser.add_argument("--max-pages", type=int, default=50,
                         help="Max pages to crawl (default: 50)")
     parser.add_argument("--output-dir", default="outputs",
